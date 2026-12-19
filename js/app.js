@@ -105,7 +105,7 @@
         onSelectPart: (partId) => selectExplorerPart(partId, false),
         onChallengeAnswer: (partId) => handleChallengeAnswer(partId),
         onModelChange: (mode) => {
-          const map = { whole: 'all', engine: 'powerplant', gear: 'landing-gear', cockpit: 'airframe' };
+          const map = { whole: 'all', wing: 'airframe', engine: 'powerplant', gear: 'landing-gear', cockpit: 'airframe' };
           const catFilter = map[mode] || 'all';
           const filterEl = document.getElementById('inspector-category-filter');
           if (filterEl) filterEl.value = catFilter;
@@ -114,6 +114,7 @@
           renderInspectorList(catFilter);
           const names = {
             whole: 'Cessna 172',
+            wing: 'Wing',
             engine: 'Engine',
             gear: 'Landing Gear',
             cockpit: 'Cockpit'

@@ -16,6 +16,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createEngineModel, createLandingGearModel, createCockpitModel } from './sub-models.js';
 
 const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
+const WING_MODEL_URL = './assets/models/wing_ni_dave.glb';
 const ENGINE_MODEL_URL = './assets/models/engine_ni_dave.glb';
 const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear_ni_dave.glb';
 const COCKPIT_MODEL_URL = './assets/models/cock_ni_dave.glb';
@@ -68,6 +69,8 @@ window.Cessna3DViewer = (function () {
   let gearGlbLoading = false;
   let cockpitGlbLoaded = false;
   let cockpitGlbLoading = false;
+  let wingGlbLoaded = false;
+  let wingGlbLoading = false;
 
   // Animated lights & H-O-4 engine references
   let navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, landingLightMeshes = [];
@@ -511,7 +514,7 @@ window.Cessna3DViewer = (function () {
   }
 
   function setActiveModel(mode) {
-    if (!['whole', 'engine', 'gear', 'cockpit'].includes(mode)) return;
+    if (!['whole', 'wing', 'engine', 'gear', 'cockpit'].includes(mode)) return;
     state.activeModel = mode;
 
     // Update switcher button styling
@@ -541,11 +544,19 @@ window.Cessna3DViewer = (function () {
 
     const labels = {
       whole: 'CESSNA 172',
+      wing: 'WING',
       engine: 'ENGINE',
       gear: 'LANDING GEAR',
       cockpit: 'COCKPIT'
     };
     if (els.hudModel) els.hudModel.textContent = labels[mode];
+
+    // Lazy-load the real 14.45 MB SolidWorks Wing GLB the first time Wing tab is clicked
+    if (mode === 'wing' && !wingGlbLoaded && !wingGlbLoading) {
+      loadWingGlb(WING_MODEL_URL);
+      if (state.onModelChange) state.onModelChange(mode);
+      return;
+    }
 
     // Lazy-load the real 60 MB SolidWorks H-O-4 engine GLB the first time Engine tab is clicked
     if (mode === 'engine' && !engineGlbLoaded && !engineGlbLoading) {
@@ -600,6 +611,123 @@ window.Cessna3DViewer = (function () {
     if (n.includes('alternator')) return 'el-alternator';
     if (n.includes('body')) return 'pp-cylinders';
     return null;
+  }
+
+  function loadWingGlb(url) {
+    wingGlbLoading = true;
+    showLoading(true, 'Loading Wing...', 5);
+
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        if (subModels.wing && subModels.wing.root) {
+          scene.remove(subModels.wing.root);
+        }
+
+        const raw = gltf.scene;
+        // Rotate span (Z in raw GLB) onto X so the wing stretches cleanly left-to-right
+        const orient = new THREE.Group();
+        orient.rotation.y = Math.PI / 2;
+        orient.add(raw);
+        orient.updateMatrixWorld(true);
+
+        const rawBox = new THREE.Box3().setFromObject(orient);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const rawCenter = rawBox.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        const scale = 8.8 / maxDim;
+
+        const root = new THREE.Group();
+        root.name = 'WingNiDaveRoot';
+        orient.scale.setScalar(scale);
+        orient.position.set(
+          -rawCenter.x * scale,
+          -rawBox.min.y * scale + 1.5,
+          -rawCenter.z * scale
+        );
+        root.add(orient);
+        scene.add(root);
+        root.updateMatrixWorld(true);
+
+        const normBox = new THREE.Box3().setFromObject(root);
+        const normSize = normBox.getSize(new THREE.Vector3());
+        const normCenter = normBox.getCenter(new THREE.Vector3());
+
+        const clickables = [];
+        raw.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material) obj.material.envMapIntensity = 1.2;
+          obj.userData.partId = 'wg-leading-edge';
+          clickables.push(obj);
+        });
+
+        // Map key Cessna 172 wing parts across the normalized airfoil bounding box
+        const wPos = (fx, fy, fz) => new THREE.Vector3(
+          normBox.min.x + fx * normSize.x,
+          normBox.min.y + fy * normSize.y,
+          normBox.min.z + fz * normSize.z
+        );
+
+        const hotspots = [
+          { partId: 'wg-leading-edge', pos: wPos(0.42, 0.85, 0.92) },
+          { partId: 'fl-wing-tank', pos: wPos(0.24, 0.92, 0.50) },
+          { partId: 'wg-flap', pos: wPos(0.25, 0.72, 0.12) },
+          { partId: 'wg-aileron', pos: wPos(0.76, 0.72, 0.12) },
+          { partId: 'wg-strut', pos: wPos(0.46, 0.08, 0.55) },
+          { partId: 'fl-vent', pos: wPos(0.20, 0.08, 0.52) },
+          { partId: 'lt-pitot', pos: wPos(0.56, 0.08, 0.78) },
+          { partId: 'lt-landing', pos: wPos(0.32, 0.55, 0.96) },
+          { partId: 'lt-nav-strobe', pos: wPos(0.98, 0.62, 0.55) }
+        ];
+
+        subModels.wing = {
+          root,
+          clickables,
+          hotspots,
+          defaultCamera: {
+            pos: new THREE.Vector3(normCenter.x - 4.2, normCenter.y + 3.4, normCenter.z + 6.8),
+            target: normCenter.clone()
+          },
+          update() {},
+          setExplode(e) {
+            // Subtle elevation preview on explode
+            root.position.y = e * 0.8;
+          }
+        };
+
+        root.visible = state.activeModel === 'wing';
+        wingGlbLoaded = true;
+        wingGlbLoading = false;
+        showLoading(false);
+
+        if (state.activeModel === 'wing') {
+          const cam = subModels.wing.defaultCamera;
+          animateCamera(cam.pos, cam.target, true);
+          buildHotspots();
+          if (els.fileStatus) {
+            els.fileStatus.textContent = `Loaded Wing (${hotspots.length} labeled part definitions)`;
+            els.fileStatus.classList.remove('hidden');
+          }
+        }
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          showLoading(true, `Loading Wing... ${pct}%`, pct);
+        } else {
+          const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
+          showLoading(true, `Loading Wing... (${mb} MB)`, 60);
+        }
+      },
+      (err) => {
+        wingGlbLoading = false;
+        console.error('[Cessna3DViewer] Failed to load wing_ni_dave.glb:', err);
+        showLoading(false);
+      }
+    );
   }
 
   function mapCockpitNodeToPartId(name) {
@@ -1619,7 +1747,7 @@ window.Cessna3DViewer = (function () {
           const label = document.createElement('div');
           label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
           label.innerHTML = `
-            <div class="px-3 py-1.5 rounded-lg bg-slate-950 border-2 border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.5)] flex items-center gap-1.5">
+            <div class="px-3 py-1.5 rounded-lg bg-slate-950/45 backdrop-blur-md border border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
               <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
               <span>${part.name}</span>
               <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200">${category.ata}</span>
@@ -1678,7 +1806,7 @@ window.Cessna3DViewer = (function () {
         const label = document.createElement('div');
         label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
         label.innerHTML = `
-          <div class="px-3 py-1.5 rounded-lg bg-slate-950 border-2 border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.5)] flex items-center gap-1.5">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-950/45 backdrop-blur-md border border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
             <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
             <span>${part.name}</span>
             <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200">${category.ata}</span>

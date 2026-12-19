@@ -127,7 +127,7 @@ window.Cessna3DViewer = (function () {
       scene.add(sm.root);
     });
     bindControls();
-    loadModel(DEFAULT_MODEL_URL, 'cessna_whole_body.glb');
+    loadModel(DEFAULT_MODEL_URL, 'Plane');
     animate();
   }
 
@@ -503,7 +503,7 @@ window.Cessna3DViewer = (function () {
     clearHighlight();
 
     const labels = {
-      whole: 'CESSNA_WHOLE_BODY.GLB',
+      whole: 'PLANE',
       engine: 'ENGINE',
       gear: 'LANDING GEAR',
       cockpit: 'COCKPIT & FLIGHT DECK (3D)'
@@ -896,7 +896,7 @@ window.Cessna3DViewer = (function () {
     if (landingSpotLight) landingSpotLight.intensity = on ? 2.5 : 0;
   }
 
-  function loadModel(url, displayName = 'cessna_whole_body.glb') {
+  function loadModel(url, displayName = 'Plane') {
     if (state.isLoading) return;
     state.isLoading = true;
     showLoading(true, `Loading ${displayName}...`, 5);

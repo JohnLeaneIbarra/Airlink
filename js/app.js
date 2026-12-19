@@ -111,10 +111,10 @@
           if (filterEl) filterEl.value = catFilter;
           renderInspectorList(catFilter);
           const names = {
-            whole: 'Whole Cessna 172',
+            whole: 'Plane',
             engine: 'Engine',
             gear: 'Landing Gear',
-            cockpit: 'Cockpit 3D Model'
+            cockpit: 'Cockpit'
           };
           showToast(`Switched to ${names[mode] || mode}`, 'info');
         }

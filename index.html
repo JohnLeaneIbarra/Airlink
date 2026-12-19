@@ -166,7 +166,7 @@
               GLB LOADED &bull; THREE.JS PBR
             </div>
             <div class="absolute bottom-3 left-4 text-[10px] font-mono text-emerald-200/60">
-              FILE: <span class="text-emerald-300">cessna_whole_body.glb</span>
+              MODEL: <span class="text-emerald-300">Plane</span>
             </div>
             <div class="absolute bottom-3 right-4 text-[10px] font-mono text-emerald-200/60 hidden sm:block">
               ORBIT &bull; ZOOM &bull; CLICK PARTS
@@ -349,7 +349,7 @@
             <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">3D Assembly Model</span>
             <div id="model-switcher" class="flex flex-wrap items-center gap-1.5">
               <button type="button" data-model="whole" class="model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-400 text-amt-900 shadow-sm">
-                Whole Plane
+                Plane
               </button>
               <button type="button" data-model="engine" class="model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/20">
                 Engine
@@ -440,7 +440,7 @@
 
             <!-- Corner HUD Overlay -->
             <div class="absolute top-3 left-4 pointer-events-none font-mono text-[11px] text-emerald-300/90 space-y-0.5 z-10 bg-black/35 px-2.5 py-1.5 rounded-lg border border-emerald-400/20">
-              <div>MODEL: <span id="hud-model-name" class="text-white">CESSNA_WHOLE_BODY.GLB</span></div>
+              <div>MODEL: <span id="hud-model-name" class="text-white">PLANE</span></div>
               <div>CAMERA: <span id="hud-camera-preset" class="text-white">ISO</span></div>
               <div>ACTIVE PART: <span id="hud-active-part" class="text-emerald-200">NONE</span></div>
             </div>
@@ -457,11 +457,11 @@
             <!-- Model Loading Overlay -->
             <div id="model-loading-overlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0e2418]/90 backdrop-blur-sm p-6 text-center">
               <div class="w-12 h-12 rounded-full border-4 border-emerald-500/30 border-t-emerald-400 animate-spin mb-4"></div>
-              <p id="model-loading-text" class="text-emerald-100 text-sm font-semibold mb-3">Loading Cessna 172 3D Model...</p>
+              <p id="model-loading-text" class="text-emerald-100 text-sm font-semibold mb-3">Loading Plane...</p>
               <div class="w-56 h-2 rounded-full bg-black/40 overflow-hidden border border-emerald-400/20">
                 <div id="model-loading-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-150" style="width: 10%"></div>
               </div>
-              <p class="text-[11px] font-mono text-emerald-200/70 mt-3">assets/models/cessna_whole_body.glb</p>
+              <p class="text-[11px] font-mono text-emerald-200/70 mt-3">Cessna 172 Skyhawk &bull; 3D Model</p>
             </div>
 
             <!-- Status Footer Bar Inside Viewport -->

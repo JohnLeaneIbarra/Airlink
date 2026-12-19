@@ -109,6 +109,8 @@
           const catFilter = map[mode] || 'all';
           const filterEl = document.getElementById('inspector-category-filter');
           if (filterEl) filterEl.value = catFilter;
+          const pop = document.getElementById('part-info-popover');
+          if (pop) pop.classList.add('hidden');
           renderInspectorList(catFilter);
           const names = {
             whole: 'Cessna 172',
@@ -526,16 +528,19 @@
 
     const toggleMasteredBtn = document.getElementById('btn-toggle-active-mastered');
     if (toggleMasteredBtn) {
-      toggleMasteredBtn.addEventListener('click', () => {
-        if (!state.activePartId) return;
-        const added = !state.masteredIds.has(state.activePartId);
-        if (added) state.masteredIds.add(state.activePartId);
-        else state.masteredIds.delete(state.activePartId);
-        saveState();
-        updateActivePartBanner();
-        renderDashboard();
-        renderInspectorList(document.getElementById('inspector-category-filter')?.value || 'all');
-        if (added) showToast('Part marked as identified!', 'success');
+      toggleMasteredBtn.addEventListener('click', toggleActivePartMastered);
+    }
+
+    const popoverMasteredBtn = document.getElementById('btn-popover-mastered');
+    if (popoverMasteredBtn) {
+      popoverMasteredBtn.addEventListener('click', toggleActivePartMastered);
+    }
+
+    const closePopoverBtn = document.getElementById('btn-close-popover');
+    if (closePopoverBtn) {
+      closePopoverBtn.addEventListener('click', () => {
+        const pop = document.getElementById('part-info-popover');
+        if (pop) pop.classList.add('hidden');
       });
     }
 
@@ -638,26 +643,63 @@
     renderInspectorList(document.getElementById('inspector-category-filter')?.value || 'all');
   }
 
+  function toggleActivePartMastered() {
+    if (!state.activePartId) return;
+    const added = !state.masteredIds.has(state.activePartId);
+    if (added) state.masteredIds.add(state.activePartId);
+    else state.masteredIds.delete(state.activePartId);
+    saveState();
+    updateActivePartBanner();
+    renderDashboard();
+    renderInspectorList(document.getElementById('inspector-category-filter')?.value || 'all');
+    if (added) showToast('Part marked as identified!', 'success');
+  }
+
   function updateActivePartBanner() {
     const catEl = document.getElementById('active-part-category');
     const nameEl = document.getElementById('active-part-name');
     const descEl = document.getElementById('active-part-desc');
     const btn = document.getElementById('btn-toggle-active-mastered');
 
+    // Floating 3D popover elements (shows Definition / How It Works right on click)
+    const pop = document.getElementById('part-info-popover');
+    const popAta = document.getElementById('popover-part-ata');
+    const popName = document.getElementById('popover-part-name');
+    const popFn = document.getElementById('popover-part-function');
+    const popInsp = document.getElementById('popover-part-inspection');
+    const popMesh = document.getElementById('popover-part-mesh');
+    const popBtn = document.getElementById('btn-popover-mastered');
+
     const part = ALL_PARTS.find((p) => p.id === state.activePartId);
     if (!part) return;
+
+    const mastered = state.masteredIds.has(part.id);
 
     if (catEl) catEl.textContent = `${part.categoryTitle} • ${part.ata} • MESH: ${part.meshId}`;
     if (nameEl) nameEl.textContent = part.name;
     if (descEl) descEl.innerHTML = `${part.function} <span class="text-amt-800 font-medium">AMT Check: ${part.inspectionNote}</span>`;
 
     if (btn) {
-      const mastered = state.masteredIds.has(part.id);
       btn.disabled = false;
       btn.textContent = mastered ? '✓ Identified' : 'Mark Identified';
       btn.className = mastered
         ? 'shrink-0 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-amt-600 hover:bg-amt-700 text-white transition-colors'
         : 'shrink-0 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-amt-50 hover:bg-amt-100 text-amt-800 border border-amt-200 transition-colors';
+    }
+
+    if (pop) {
+      if (popAta) popAta.textContent = `${part.categoryTitle} • ${part.ata}`;
+      if (popName) popName.textContent = part.name;
+      if (popFn) popFn.textContent = part.function;
+      if (popInsp) popInsp.textContent = part.inspectionNote;
+      if (popMesh) popMesh.textContent = part.meshId.toUpperCase();
+      if (popBtn) {
+        popBtn.textContent = mastered ? '✓ Identified' : 'Mark Identified';
+        popBtn.className = mastered
+          ? 'px-3 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-emerald-400 text-slate-950 transition-colors'
+          : 'px-3 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors';
+      }
+      pop.classList.remove('hidden');
     }
   }
 

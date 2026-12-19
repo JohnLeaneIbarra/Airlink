@@ -111,7 +111,7 @@
           if (filterEl) filterEl.value = catFilter;
           renderInspectorList(catFilter);
           const names = {
-            whole: 'Plane',
+            whole: 'Cessna 172',
             engine: 'Engine',
             gear: 'Landing Gear',
             cockpit: 'Cockpit'

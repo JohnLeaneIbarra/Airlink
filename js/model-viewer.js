@@ -127,7 +127,7 @@ window.Cessna3DViewer = (function () {
       scene.add(sm.root);
     });
     bindControls();
-    loadModel(DEFAULT_MODEL_URL, 'Plane');
+    loadModel(DEFAULT_MODEL_URL, 'Cessna 172');
     animate();
   }
 
@@ -503,7 +503,7 @@ window.Cessna3DViewer = (function () {
     clearHighlight();
 
     const labels = {
-      whole: 'PLANE',
+      whole: 'CESSNA 172',
       engine: 'ENGINE',
       gear: 'LANDING GEAR',
       cockpit: 'COCKPIT & FLIGHT DECK (3D)'
@@ -896,7 +896,7 @@ window.Cessna3DViewer = (function () {
     if (landingSpotLight) landingSpotLight.intensity = on ? 2.5 : 0;
   }
 
-  function loadModel(url, displayName = 'Plane') {
+  function loadModel(url, displayName = 'Cessna 172') {
     if (state.isLoading) return;
     state.isLoading = true;
     showLoading(true, `Loading ${displayName}...`, 5);

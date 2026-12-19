@@ -1,0 +1,562 @@
+/**
+ * Standalone Interactive 3D Sub-Assembly Models for Cessna 172 Skyhawk
+ *  - Engine (H-O-4 Horizontally Opposed 4-Cylinder Engine)
+ *  - Landing Gear (Tricycle Gear + Hydraulic Disc Brakes)
+ *  - Cockpit (Flight Deck, Six-Pack Instruments, Avionics, Yokes, Seats, Pedals)
+ */
+
+import * as THREE from 'three';
+
+function tagPart(obj, partId, clickables) {
+  obj.userData.partId = partId;
+  obj.traverse((c) => {
+    if (c.isMesh) {
+      c.userData.partId = partId;
+      c.castShadow = true;
+      c.receiveShadow = true;
+      clickables.push(c);
+    }
+  });
+  return obj;
+}
+
+function recordBase(list, obj, dx, dy, dz) {
+  list.push({ obj, base: obj.position.clone(), offset: new THREE.Vector3(dx, dy, dz) });
+}
+
+/* ==================== 1. ENGINE (H-O-4) STANDALONE 3D MODEL ==================== */
+export function createEngineModel() {
+  const root = new THREE.Group();
+  root.name = 'StandaloneEngineHO4';
+  const clickables = [];
+  const explodeItems = [];
+  const hotspots = [];
+  const pistons = [];
+
+  const castMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.48 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 });
+  const cylMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.3, transparent: true, opacity: 0.68 });
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.28 });
+  const pistonMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12, emissiveIntensity: 0.25, metalness: 0.5, roughness: 0.32 });
+  const rockerMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.32 });
+  const magMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.55, roughness: 0.38 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.55 });
+  const fuelMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, metalness: 0.55, roughness: 0.32 });
+  const mufflerMat = new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.8, roughness: 0.48 });
+  const propMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+  const spinnerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.85, roughness: 0.15 });
+
+  // Engine mount base stand
+  const baseY = 2.05;
+  const eng = new THREE.Group();
+  eng.position.y = baseY;
+  root.add(eng);
+
+  // Subtle tubular display stand sitting on y = 0
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.5 });
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 3.2), standMat);
+  standBase.position.set(0, 0.06, 0);
+  standBase.receiveShadow = true;
+  root.add(standBase);
+  [[-1.0, -1.1], [1.0, -1.1], [-1.0, 1.1], [1.0, 1.1]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.45, 10), standMat);
+    leg.position.set(x * 0.75, 0.8, z * 0.7);
+    root.add(leg);
+  });
+
+  // Crankcase lower sump
+  const sump = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 2.2), castMat);
+  sump.position.set(0, -0.7, -0.05);
+  eng.add(tagPart(sump, 'pp-oil-cooler', clickables));
+  recordBase(explodeItems, sump, 0, -0.8, 0);
+  hotspots.push({ partId: 'pp-oil-cooler', pos: new THREE.Vector3(0.7, baseY - 0.7, 0.3) });
+
+  // Crankshaft (spins along Z)
+  const crankshaft = new THREE.Group();
+  const mainBar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.85, 20), steelMat);
+  mainBar.rotation.x = Math.PI / 2;
+  crankshaft.add(mainBar);
+  [-0.75, -0.25, 0.25, 0.75].forEach((z, i) => {
+    const web = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.12), steelMat);
+    web.position.set(i % 2 === 0 ? 0.14 : -0.14, 0, z);
+    crankshaft.add(web);
+  });
+  eng.add(tagPart(crankshaft, 'ei-crankshaft', clickables));
+  hotspots.push({ partId: 'ei-crankshaft', pos: new THREE.Vector3(0, baseY + 0.05, 1.15) });
+
+  // Propeller & Spinner mounted on front (+Z)
+  const propGroup = new THREE.Group();
+  propGroup.position.set(0, 0, 1.72);
+  const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.65, 24), spinnerMat);
+  spinner.rotation.x = Math.PI / 2;
+  spinner.position.z = 0.26;
+  propGroup.add(tagPart(spinner, 'pr-spinner', clickables));
+  const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.1, 0.04), propMat);
+  blade1.position.z = 0.02;
+  propGroup.add(tagPart(blade1, 'pr-blades', clickables));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 16), steelMat);
+  hub.rotation.x = Math.PI / 2;
+  propGroup.add(tagPart(hub, 'pr-hub', clickables));
+  eng.add(propGroup);
+  recordBase(explodeItems, propGroup, 0, 0, 1.35);
+  hotspots.push({ partId: 'pr-spinner', pos: new THREE.Vector3(0, baseY, 2.25) });
+  hotspots.push({ partId: 'pr-blades', pos: new THREE.Vector3(0.08, baseY + 1.35, 1.72) });
+
+  // Camshaft (above crankshaft, rotates at 0.5x)
+  const camshaft = new THREE.Group();
+  camshaft.position.set(0, 0.45, -0.05);
+  const camBar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 2.45, 16), steelMat);
+  camBar.rotation.x = Math.PI / 2;
+  camshaft.add(camBar);
+  [-0.75, -0.25, 0.25, 0.75].forEach((z, i) => {
+    const lobe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.11), steelMat);
+    lobe.rotation.z = (i * Math.PI) / 2;
+    lobe.position.z = z;
+    camshaft.add(lobe);
+  });
+  eng.add(tagPart(camshaft, 'ei-camshaft', clickables));
+  recordBase(explodeItems, camshaft, 0, 0.75, 0);
+  hotspots.push({ partId: 'ei-camshaft', pos: new THREE.Vector3(0, baseY + 0.62, 0.4) });
+
+  // 4 Opposed Cylinders, Pistons, Rods, Valves, Push Rods, Rocker Arms
+  const cylSpecs = [
+    { side: -1, z: 0.65, phase: 0 },
+    { side: 1, z: 0.42, phase: Math.PI },
+    { side: -1, z: -0.42, phase: Math.PI },
+    { side: 1, z: -0.65, phase: 0 }
+  ];
+
+  cylSpecs.forEach(({ side, z, phase }, idx) => {
+    const cylGroup = new THREE.Group();
+    cylGroup.position.set(side * 0.92, 0, z);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.08, 22), cylMat);
+    barrel.rotation.z = Math.PI / 2;
+    cylGroup.add(barrel);
+    for (let f = -4; f <= 4; f++) {
+      const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 22), finMat);
+      fin.rotation.z = Math.PI / 2;
+      fin.position.x = f * 0.11;
+      cylGroup.add(fin);
+    }
+    eng.add(tagPart(cylGroup, 'ei-cylinder', clickables));
+    recordBase(explodeItems, cylGroup, side * 0.95, 0, 0);
+
+    // Piston head & connecting rod
+    const pistonGroup = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 18), pistonMat);
+    head.rotation.z = Math.PI / 2;
+    pistonGroup.add(head);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.44, 12), steelMat);
+    pin.rotation.x = Math.PI / 2;
+    pistonGroup.add(pin);
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.08), steelMat);
+    rod.position.x = -side * 0.36;
+    pistonGroup.add(rod);
+    pistonGroup.position.set(side * 0.85, 0, z);
+    eng.add(tagPart(pistonGroup, 'ei-piston-head', clickables));
+    pistons.push({ group: pistonGroup, side, phase });
+
+    // Valves
+    const valves = new THREE.Group();
+    valves.position.set(side * 1.48, 0.1, z);
+    [-0.12, 0.12].forEach((vz) => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.32, 10), steelMat);
+      stem.rotation.z = Math.PI / 2;
+      stem.position.z = vz;
+      valves.add(stem);
+    });
+    eng.add(tagPart(valves, 'ei-valves', clickables));
+    recordBase(explodeItems, valves, side * 1.25, 0.15, 0);
+
+    // Push rods
+    const pr = new THREE.Group();
+    pr.position.set(side * 0.8, 0.42, z);
+    [-0.11, 0.11].forEach((pz) => {
+      const rod2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.15, 10), steelMat);
+      rod2.rotation.z = Math.PI / 2;
+      rod2.position.z = pz;
+      pr.add(rod2);
+    });
+    eng.add(tagPart(pr, 'ei-pushrods', clickables));
+    recordBase(explodeItems, pr, side * 0.65, 0.65, 0);
+
+    // Rocker cover & spring housing
+    const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.44), rockerMat);
+    rocker.position.set(side * 1.56, 0.32, z);
+    eng.add(tagPart(rocker, 'ei-rocker-arm', clickables));
+    recordBase(explodeItems, rocker, side * 1.45, 0.45, 0);
+
+    if (idx === 0) {
+      hotspots.push({ partId: 'ei-cylinder', pos: new THREE.Vector3(-0.98, baseY + 0.48, 0.65) });
+      hotspots.push({ partId: 'ei-piston-head', pos: new THREE.Vector3(-0.78, baseY, 0.65) });
+      hotspots.push({ partId: 'ei-pushrods', pos: new THREE.Vector3(-0.75, baseY + 0.62, 0.65) });
+      hotspots.push({ partId: 'ei-rocker-arm', pos: new THREE.Vector3(-1.62, baseY + 0.46, 0.65) });
+    }
+    if (idx === 1) {
+      hotspots.push({ partId: 'ei-valves', pos: new THREE.Vector3(1.55, baseY + 0.25, 0.42) });
+    }
+  });
+
+  // Accessory Gearcase Cover (-Z)
+  const gearCover = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.18, 0.26), castMat);
+  gearCover.position.set(0, 0.02, -1.28);
+  eng.add(tagPart(gearCover, 'ei-gear-cover', clickables));
+  recordBase(explodeItems, gearCover, 0, 0, -0.75);
+  hotspots.push({ partId: 'ei-gear-cover', pos: new THREE.Vector3(0, baseY + 0.1, -1.45) });
+
+  // Dual Magnetos + Ignition Cables
+  [-0.45, 0.45].forEach((mx, i) => {
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.44), magMat);
+    mag.position.set(mx, 0.36, -1.52);
+    eng.add(tagPart(mag, 'ei-magneto', clickables));
+    recordBase(explodeItems, mag, mx * 0.6, 0.3, -1.15);
+
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(mx, 0.48, -1.4),
+      new THREE.Vector3(mx * 1.8, 0.68, -0.55),
+      new THREE.Vector3(mx * 2.8, 0.44, 0.55)
+    ]);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.036, 8, false), cableMat);
+    eng.add(tagPart(cable, 'ei-ignition-cables', clickables));
+    recordBase(explodeItems, cable, mx * 0.6, 0.55, 0);
+
+    if (i === 0) hotspots.push({ partId: 'ei-magneto', pos: new THREE.Vector3(-0.48, baseY + 0.58, -1.62) });
+    if (i === 1) hotspots.push({ partId: 'ei-ignition-cables', pos: new THREE.Vector3(0.88, baseY + 0.72, -0.35) });
+  });
+
+  // Fuel Pump & Fuel Control Valve
+  const fPump = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.44, 16), fuelMat);
+  fPump.position.set(-0.45, -0.55, -1.15);
+  eng.add(tagPart(fPump, 'ei-fuel-pump', clickables));
+  recordBase(explodeItems, fPump, -0.45, -0.45, -0.8);
+  hotspots.push({ partId: 'ei-fuel-pump', pos: new THREE.Vector3(-0.55, baseY - 0.5, -1.3) });
+
+  const fcv = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.42), fuelMat);
+  fcv.position.set(0.42, -0.58, -0.85);
+  eng.add(tagPart(fcv, 'ei-fuel-control', clickables));
+  recordBase(explodeItems, fcv, 0.45, -0.45, -0.6);
+  hotspots.push({ partId: 'ei-fuel-control', pos: new THREE.Vector3(0.55, baseY - 0.55, -0.9) });
+
+  // Exhaust Manifold & Muffler
+  const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.55, 18), mufflerMat);
+  muffler.rotation.z = Math.PI / 2;
+  muffler.position.set(0, -1.08, -0.1);
+  eng.add(tagPart(muffler, 'ei-exhaust-muffler', clickables));
+  recordBase(explodeItems, muffler, 0, -0.95, 0);
+  hotspots.push({ partId: 'ei-exhaust-muffler', pos: new THREE.Vector3(0, baseY - 1.15, 0.2) });
+
+  return {
+    root,
+    clickables,
+    hotspots,
+    defaultCamera: { pos: new THREE.Vector3(-4.8, 3.8, 5.2), target: new THREE.Vector3(0, 2.0, 0.1) },
+    update(dt, t, propSpinning) {
+      if (propSpinning) {
+        crankshaft.rotation.z += dt * 5.0;
+        propGroup.rotation.z += dt * 5.0;
+        camshaft.rotation.z += dt * 2.5;
+        pistons.forEach((p) => {
+          p.group.position.x = p.side * (0.78 + 0.18 * Math.sin(t * 5.0 + p.phase));
+        });
+      }
+    },
+    setExplode(e) {
+      explodeItems.forEach(({ obj, base, offset }) => {
+        obj.position.copy(base).addScaledVector(offset, e);
+      });
+    }
+  };
+}
+
+/* ==================== 2. LANDING GEAR STANDALONE 3D MODEL ==================== */
+export function createLandingGearModel() {
+  const root = new THREE.Group();
+  root.name = 'StandaloneLandingGear';
+  const clickables = [];
+  const explodeItems = [];
+  const hotspots = [];
+
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5, roughness: 0.35 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.3 });
+  const caliperMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.32 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.4 });
+  const bodyGhostMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, transparent: true, opacity: 0.14, wireframe: true });
+
+  // Ghost fuselage datum box for context
+  const datum = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.28, 4.6), bodyGhostMat);
+  datum.position.set(0, 2.05, 0.3);
+  root.add(datum);
+
+  // Nose Oleo-Pneumatic Strut (+Z)
+  const noseStrutGroup = new THREE.Group();
+  noseStrutGroup.position.set(0, 1.32, 2.1);
+  const outerCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.95, 16), legMat);
+  outerCyl.position.y = 0.35;
+  const innerChrome = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.72, 16), steelMat);
+  innerChrome.position.y = -0.35;
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.22), legMat);
+  fork.position.y = -0.7;
+  noseStrutGroup.add(outerCyl, innerChrome, fork);
+  root.add(tagPart(noseStrutGroup, 'lg-nose-strut', clickables));
+  recordBase(explodeItems, noseStrutGroup, 0, 0.45, 0.45);
+  hotspots.push({ partId: 'lg-nose-strut', pos: new THREE.Vector3(0, 1.65, 2.25) });
+
+  // Shimmy Dampener on nose strut
+  const damper = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.56, 12), caliperMat);
+  damper.rotation.z = Math.PI / 2;
+  damper.position.set(0.18, 1.05, 2.22);
+  root.add(tagPart(damper, 'lg-shimmy-damper', clickables));
+  recordBase(explodeItems, damper, 0.45, 0.1, 0.65);
+  hotspots.push({ partId: 'lg-shimmy-damper', pos: new THREE.Vector3(0.42, 1.08, 2.25) });
+
+  // Nose Wheel & Tire
+  const noseWheel = new THREE.Group();
+  noseWheel.position.set(0, 0.48, 2.1);
+  const nwTire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.14, 16, 28), tireMat);
+  nwTire.rotation.y = Math.PI / 2;
+  const nwRim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 18), rimMat);
+  nwRim.rotation.z = Math.PI / 2;
+  noseWheel.add(nwTire, nwRim);
+  root.add(tagPart(noseWheel, 'lg-nose-strut', clickables));
+  recordBase(explodeItems, noseWheel, 0, -0.35, 0.85);
+
+  // Brake Master Cylinders (up inside forward cabin datum)
+  const masterCyl = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.28), caliperMat);
+  masterCyl.position.set(0, 2.18, 1.15);
+  root.add(tagPart(masterCyl, 'hy-master-cyl', clickables));
+  recordBase(explodeItems, masterCyl, 0, 0.75, 0.2);
+  hotspots.push({ partId: 'hy-master-cyl', pos: new THREE.Vector3(0, 2.32, 1.15) });
+
+  // Spring-Steel Main Gear Legs + Wheels + Discs + Calipers + Hydraulic Lines
+  [-1, 1].forEach((side) => {
+    const legCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.65, 1.98, -0.7),
+      new THREE.Vector3(side * 1.45, 1.25, -0.7),
+      new THREE.Vector3(side * 2.15, 0.56, -0.7)
+    ]);
+    const legMesh = new THREE.Mesh(new THREE.TubeGeometry(legCurve, 20, 0.085, 12, false), legMat);
+    root.add(tagPart(legMesh, 'lg-main-spring', clickables));
+    recordBase(explodeItems, legMesh, side * 0.35, 0.2, 0);
+
+    // Hydraulic Brake Line curving right along the gear leg
+    const lineCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.62, 2.02, -0.62),
+      new THREE.Vector3(side * 1.38, 1.28, -0.58),
+      new THREE.Vector3(side * 2.05, 0.62, -0.58)
+    ]);
+    const lineMesh = new THREE.Mesh(new THREE.TubeGeometry(lineCurve, 20, 0.024, 8, false), lineMat);
+    root.add(tagPart(lineMesh, 'hy-lines', clickables));
+    recordBase(explodeItems, lineMesh, side * 0.45, 0.35, 0.25);
+
+    // Main Wheel & Tire
+    const mwGroup = new THREE.Group();
+    mwGroup.position.set(side * 2.32, 0.56, -0.7);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.16, 18, 32), tireMat);
+    tire.rotation.y = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 20), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    mwGroup.add(tire, rim);
+    root.add(tagPart(mwGroup, 'lg-wheels-tires', clickables));
+    recordBase(explodeItems, mwGroup, side * 1.15, 0, 0);
+
+    // Steel Brake Rotor Disc
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 24), rotorMat);
+    disc.rotation.z = Math.PI / 2;
+    disc.position.set(side * 2.12, 0.56, -0.7);
+    root.add(tagPart(disc, 'hy-disc', clickables));
+    recordBase(explodeItems, disc, side * 0.72, 0, 0);
+
+    // Brake Caliper
+    const cal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.24), caliperMat);
+    cal.position.set(side * 2.1, 0.68, -0.52);
+    root.add(tagPart(cal, 'hy-caliper', clickables));
+    recordBase(explodeItems, cal, side * 0.68, 0.3, 0.45);
+
+    if (side === -1) {
+      hotspots.push({ partId: 'lg-main-spring', pos: new THREE.Vector3(-1.45, 1.32, -0.7) });
+      hotspots.push({ partId: 'hy-caliper', pos: new THREE.Vector3(-2.1, 0.85, -0.45) });
+    } else {
+      hotspots.push({ partId: 'lg-wheels-tires', pos: new THREE.Vector3(2.45, 0.85, -0.7) });
+      hotspots.push({ partId: 'hy-disc', pos: new THREE.Vector3(2.05, 0.35, -0.7) });
+      hotspots.push({ partId: 'hy-lines', pos: new THREE.Vector3(1.42, 1.42, -0.55) });
+    }
+  });
+
+  return {
+    root,
+    clickables,
+    hotspots,
+    defaultCamera: { pos: new THREE.Vector3(-6.0, 3.2, 5.8), target: new THREE.Vector3(0, 1.15, 0.45) },
+    update(dt, t, propSpinning) {
+      if (propSpinning) {
+        noseWheel.rotation.y = Math.sin(t * 1.1) * 0.16;
+      }
+    },
+    setExplode(e) {
+      explodeItems.forEach(({ obj, base, offset }) => {
+        obj.position.copy(base).addScaledVector(offset, e);
+      });
+    }
+  };
+}
+
+/* ==================== 3. COCKPIT STANDALONE 3D MODEL ==================== */
+export function createCockpitModel() {
+  const root = new THREE.Group();
+  root.name = 'StandaloneCockpit';
+  const clickables = [];
+  const explodeItems = [];
+  const hotspots = [];
+  const yokes = [];
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 });
+  const glareMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+  const yokeMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45, metalness: 0.3 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.25 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.7 });
+  const redKnobMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+  const avScreenMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.8 });
+
+  // Cockpit floor pan
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 3.6), floorMat);
+  floor.position.set(0, 0.07, 0);
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  // Instrument Panel & Glareshield (+Z forward)
+  const panelGroup = new THREE.Group();
+  panelGroup.position.set(0, 1.55, 1.35);
+  const mainPanel = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.15, 0.22), panelMat);
+  panelGroup.add(mainPanel);
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 0.55), glareMat);
+  glare.position.set(0, 0.62, 0.1);
+  panelGroup.add(glare);
+  root.add(panelGroup);
+  recordBase(explodeItems, panelGroup, 0, 0.25, 0.65);
+
+  // Classic Flight Instruments (Six-Pack highlights on pilot left side)
+  const addGauge = (x, y, partId, colorHex) => {
+    const g = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.08, 20),
+      new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.35, roughness: 0.3 })
+    );
+    g.rotation.x = Math.PI / 2;
+    g.position.set(x, y, 1.21);
+    root.add(tagPart(g, partId, clickables));
+    recordBase(explodeItems, g, 0, 0.25, 0.82);
+  };
+  addGauge(-1.05, 1.82, 'in-asi', 0x38bdf8);
+  addGauge(-0.7, 1.82, 'in-attitude', 0xf59e0b);
+  addGauge(-0.35, 1.82, 'in-altimeter', 0x4ade80);
+  hotspots.push({ partId: 'in-asi', pos: new THREE.Vector3(-1.05, 1.98, 1.2) });
+  hotspots.push({ partId: 'in-attitude', pos: new THREE.Vector3(-0.7, 1.98, 1.2) });
+  hotspots.push({ partId: 'in-altimeter', pos: new THREE.Vector3(-0.35, 1.98, 1.2) });
+
+  // COM/NAV & Transponder Avionics Stack (center)
+  const avionics = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.76, 0.12), avScreenMat);
+  avionics.position.set(0.28, 1.58, 1.2);
+  root.add(tagPart(avionics, 'in-transponder', clickables));
+  recordBase(explodeItems, avionics, 0, 0.25, 0.95);
+  hotspots.push({ partId: 'in-transponder', pos: new THREE.Vector3(0.28, 1.82, 1.15) });
+
+  // Circuit Breaker Panel (bottom left)
+  const cbPanel = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.26, 0.08), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+  cbPanel.position.set(-0.92, 1.12, 1.21);
+  root.add(tagPart(cbPanel, 'el-circuit-breakers', clickables));
+  recordBase(explodeItems, cbPanel, -0.35, -0.1, 0.82);
+  hotspots.push({ partId: 'el-circuit-breakers', pos: new THREE.Vector3(-0.92, 1.12, 1.12) });
+
+  // Master & Avionics Switches
+  const masterSw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), redKnobMat);
+  masterSw.position.set(-1.32, 1.14, 1.21);
+  root.add(tagPart(masterSw, 'el-master-switch', clickables));
+  recordBase(explodeItems, masterSw, -0.6, 0, 0.82);
+  hotspots.push({ partId: 'el-master-switch', pos: new THREE.Vector3(-1.32, 1.28, 1.15) });
+
+  // Fuel Selector Valve (center console floor)
+  const fuelSel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.12, 16), redKnobMat);
+  fuelSel.position.set(0, 0.22, 0.55);
+  root.add(tagPart(fuelSel, 'fl-selector', clickables));
+  recordBase(explodeItems, fuelSel, 0, 0.45, 0.2);
+  hotspots.push({ partId: 'fl-selector', pos: new THREE.Vector3(0, 0.36, 0.55) });
+
+  // Dual Control Yokes (animated subtle pitch/roll)
+  [-0.78, 0.78].forEach((x) => {
+    const yokeGroup = new THREE.Group();
+    yokeGroup.position.set(x, 1.28, 0.82);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.62, 12), railMat);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = 0.25;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.08), yokeMat);
+    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), yokeMat);
+    gL.position.set(-0.26, 0.1, 0);
+    const gR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), yokeMat);
+    gR.position.set(0.26, 0.1, 0);
+    yokeGroup.add(shaft, bar, gL, gR);
+    root.add(tagPart(yokeGroup, 'cb-windshield', clickables));
+    recordBase(explodeItems, yokeGroup, 0, 0, -0.35);
+    yokes.push(yokeGroup);
+  });
+
+  // Rudder Toe Pedals / Brake Master Cylinders
+  [-0.95, -0.55, 0.55, 0.95].forEach((x) => {
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.06), railMat);
+    pedal.rotation.x = -0.3;
+    pedal.position.set(x, 0.45, 1.22);
+    root.add(tagPart(pedal, 'hy-master-cyl', clickables));
+    recordBase(explodeItems, pedal, 0, -0.1, 0.45);
+  });
+  hotspots.push({ partId: 'hy-master-cyl', pos: new THREE.Vector3(-0.75, 0.56, 1.2) });
+
+  // Crew Seats, Locking Rails & Shoulder Harnesses
+  [-0.8, 0.8].forEach((x, idx) => {
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.85), railMat);
+    r1.position.set(x - 0.26, 0.18, -0.35);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.85), railMat);
+    r2.position.set(x + 0.26, 0.18, -0.35);
+    root.add(tagPart(r1, 'cb-seat-rails', clickables));
+    root.add(tagPart(r2, 'cb-seat-rails', clickables));
+
+    const seat = new THREE.Group();
+    seat.position.set(x, 0.45, -0.45);
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.22, 0.88), seatMat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.12, 0.2), seatMat);
+    back.position.set(0, 0.58, -0.38);
+    back.rotation.x = -0.15;
+    seat.add(cushion, back);
+    root.add(tagPart(seat, 'cb-seat-rails', clickables));
+    recordBase(explodeItems, seat, x * 0.4, 0.45, -0.65);
+
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.92, 0.06), beltMat);
+    belt.position.set(x - 0.16, 0.98, -0.66);
+    belt.rotation.x = -0.15;
+    root.add(tagPart(belt, 'cb-seatbelts', clickables));
+    recordBase(explodeItems, belt, x * 0.4, 0.72, -0.85);
+
+    if (idx === 0) hotspots.push({ partId: 'cb-seat-rails', pos: new THREE.Vector3(-0.8, 0.42, 0.1) });
+    if (idx === 1) hotspots.push({ partId: 'cb-seatbelts', pos: new THREE.Vector3(0.66, 1.15, -0.58) });
+  });
+
+  return {
+    root,
+    clickables,
+    hotspots,
+    defaultCamera: { pos: new THREE.Vector3(-3.6, 2.85, -3.9), target: new THREE.Vector3(0, 1.15, 0.55) },
+    update(dt, t, propSpinning) {
+      if (propSpinning) {
+        const roll = Math.sin(t * 1.4) * 0.12;
+        yokes.forEach((y) => (y.rotation.z = roll));
+      }
+    },
+    setExplode(e) {
+      explodeItems.forEach(({ obj, base, offset }) => {
+        obj.position.copy(base).addScaledVector(offset, e);
+      });
+    }
+  };
+}

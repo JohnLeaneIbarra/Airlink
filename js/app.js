@@ -103,7 +103,21 @@
     if (window.Cessna3DViewer) {
       window.Cessna3DViewer.init({
         onSelectPart: (partId) => selectExplorerPart(partId, false),
-        onChallengeAnswer: (partId) => handleChallengeAnswer(partId)
+        onChallengeAnswer: (partId) => handleChallengeAnswer(partId),
+        onModelChange: (mode) => {
+          const map = { whole: 'all', engine: 'powerplant', gear: 'landing-gear', cockpit: 'airframe' };
+          const catFilter = map[mode] || 'all';
+          const filterEl = document.getElementById('inspector-category-filter');
+          if (filterEl) filterEl.value = catFilter;
+          renderInspectorList(catFilter);
+          const names = {
+            whole: 'Whole Cessna 172',
+            engine: 'Engine (H-O-4) 3D Model',
+            gear: 'Landing Gear 3D Model',
+            cockpit: 'Cockpit 3D Model'
+          };
+          showToast(`Switched to ${names[mode] || mode}`, 'info');
+        }
       });
     }
 
@@ -276,7 +290,7 @@
     grid.innerHTML = '';
     if (emptyState) emptyState.classList.toggle('hidden', filtered.length > 0);
 
-    filtered.forEach((cat) => {
+    filtered.forEach((cat, idx) => {
       const done = cat.parts.filter((p) => state.masteredIds.has(p.id)).length;
       const total = cat.parts.length;
       const catPct = total ? Math.round((done / total) * 100) : 0;
@@ -284,10 +298,11 @@
 
       const card = document.createElement('button');
       card.type = 'button';
+      card.style.animationDelay = `${Math.min(idx * 45, 450)}ms`;
       card.className = 'amt-card w-full text-left bg-white p-5 shadow-md border border-white/90 flex flex-col justify-between min-h-[126px] focus:outline-none focus:ring-2 focus:ring-emerald-300';
       card.innerHTML = `
         <div class="flex items-start gap-3.5 w-full">
-          <div class="w-10 h-10 rounded-xl bg-amt-50 text-amt-700 flex items-center justify-center shrink-0 mt-0.5">
+          <div class="w-10 h-10 rounded-xl bg-amt-50 text-amt-700 border border-amt-100 flex items-center justify-center shrink-0 mt-0.5">
             ${ICONS[cat.icon] || ICONS.wing}
           </div>
           <div class="flex-1 min-w-0">
@@ -300,7 +315,7 @@
         </div>
         <div class="mt-4 w-full">
           <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-            <div class="h-full bg-amt-600 rounded-full transition-all duration-300" style="width: ${catPct}%"></div>
+            <div class="h-full bg-amt-600 ${catPct > 0 ? 'progress-shimmer' : ''} rounded-full transition-all duration-500" style="width: ${catPct}%"></div>
           </div>
           <div class="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
             <span>${done}/${total} COMPLETED</span>

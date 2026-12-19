@@ -13,11 +13,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createEngineModel, createLandingGearModel, createCockpitModel } from './sub-models.js';
 
 const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
+const ENGINE_MODEL_URL = './assets/models/engine_ni_dave.glb';
 
 window.Cessna3DViewer = (function () {
   let state = {
+    activeModel: 'whole', // 'whole' | 'engine' | 'gear' | 'cockpit'
     preset: 'iso',
     hotspotsVisible: true,
     showAllPins: false,
@@ -33,6 +36,7 @@ window.Cessna3DViewer = (function () {
     challengeTargetId: null,
     onSelectPart: null,
     onChallengeAnswer: null,
+    onModelChange: null,
     modelLoaded: false,
     isLoading: false
   };
@@ -52,6 +56,9 @@ window.Cessna3DViewer = (function () {
   let externalDetailsGroup = null;
   let internalPartsGroup = null;
   let clickableProcedural = []; // Mesh[] with userData.partId
+  let subModels = {}; // { engine, gear, cockpit }
+  let engineGlbLoaded = false;
+  let engineGlbLoading = false;
 
   // Animated lights & H-O-4 engine references
   let navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, landingLightMeshes = [];
@@ -81,6 +88,7 @@ window.Cessna3DViewer = (function () {
   function init(options = {}) {
     state.onSelectPart = typeof options.onSelectPart === 'function' ? options.onSelectPart : null;
     state.onChallengeAnswer = typeof options.onChallengeAnswer === 'function' ? options.onChallengeAnswer : null;
+    state.onModelChange = typeof options.onModelChange === 'function' ? options.onModelChange : null;
 
     els.stage = document.getElementById('cessna-3d-stage');
     els.hotspotLayer = document.getElementById('hotspot-layer');
@@ -107,6 +115,14 @@ window.Cessna3DViewer = (function () {
     if (!els.stage) return;
 
     setupThree();
+    // Build separate standalone 3D models for Engine, Landing Gear, and Cockpit
+    subModels.engine = createEngineModel();
+    subModels.gear = createLandingGearModel();
+    subModels.cockpit = createCockpitModel();
+    Object.values(subModels).forEach((sm) => {
+      sm.root.visible = false;
+      scene.add(sm.root);
+    });
     bindControls();
     loadModel(DEFAULT_MODEL_URL, 'cessna_whole_body.glb');
     animate();
@@ -223,7 +239,10 @@ window.Cessna3DViewer = (function () {
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointer, camera);
-      const targets = state.xrayMode
+      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
+      const targets = activeSub
+        ? [...activeSub.clickables]
+        : state.xrayMode
         ? [...clickableProcedural]
         : [...clickableProcedural, modelRoot];
       const hits = raycaster.intersectObjects(targets, true);
@@ -256,8 +275,9 @@ window.Cessna3DViewer = (function () {
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointer, camera);
-      const targets = state.xrayMode
-        ? [...clickableProcedural, modelRoot]
+      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
+      const targets = activeSub
+        ? [...activeSub.clickables]
         : [...clickableProcedural, modelRoot];
       const hits = raycaster.intersectObjects(targets, true);
       if (hits.length > 0) {
@@ -322,6 +342,10 @@ window.Cessna3DViewer = (function () {
   }
 
   function bindControls() {
+    document.querySelectorAll('#model-switcher .model-switch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setActiveModel(btn.dataset.model));
+    });
+
     document.querySelectorAll('#camera-presets .preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
     });
@@ -393,7 +417,12 @@ window.Cessna3DViewer = (function () {
       els.resetCam.addEventListener('click', () => {
         setExplodeAmount(0);
         if (els.explodeSlider) els.explodeSlider.value = '0';
-        applyPreset('iso');
+        if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
+          const cam = subModels[state.activeModel].defaultCamera;
+          animateCamera(cam.pos, cam.target);
+        } else {
+          applyPreset('iso');
+        }
       });
     }
 
@@ -444,10 +473,234 @@ window.Cessna3DViewer = (function () {
     }
   }
 
+  function setActiveModel(mode) {
+    if (!['whole', 'engine', 'gear', 'cockpit'].includes(mode)) return;
+    state.activeModel = mode;
+
+    // Update switcher button styling
+    document.querySelectorAll('#model-switcher .model-switch-btn').forEach((btn) => {
+      const active = btn.dataset.model === mode;
+      btn.className = active
+        ? 'model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-400 text-amt-900 shadow-sm'
+        : 'model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/20';
+    });
+
+    // Show selected 3D model, hide others
+    if (modelRoot) modelRoot.visible = mode === 'whole';
+    Object.entries(subModels).forEach(([key, sm]) => {
+      sm.root.visible = key === mode;
+      sm.setExplode(key === mode ? state.explodeAmount : 0);
+    });
+    if (mode !== 'whole') {
+      setExplodeAmount(state.explodeAmount);
+    }
+
+    if (beaconMesh) beaconMesh.visible = false;
+    if (beaconRing) beaconRing.visible = false;
+    clearHighlight();
+
+    const labels = {
+      whole: 'CESSNA_WHOLE_BODY.GLB',
+      engine: 'ENGINE_NI_DAVE.GLB (H-O-4)',
+      gear: 'LANDING GEAR & BRAKES (3D)',
+      cockpit: 'COCKPIT & FLIGHT DECK (3D)'
+    };
+    if (els.hudModel) els.hudModel.textContent = labels[mode];
+
+    // Lazy-load the real 60 MB SolidWorks H-O-4 engine GLB the first time Engine tab is clicked
+    if (mode === 'engine' && !engineGlbLoaded && !engineGlbLoading) {
+      loadEngineGlb(ENGINE_MODEL_URL);
+      if (state.onModelChange) state.onModelChange(mode);
+      return;
+    }
+
+    if (mode === 'whole') {
+      applyPreset('iso');
+    } else if (subModels[mode]) {
+      const cam = subModels[mode].defaultCamera;
+      animateCamera(cam.pos, cam.target);
+    }
+
+    buildHotspots();
+    if (state.onModelChange) state.onModelChange(mode);
+  }
+
+  function mapEngineNodeToPartId(name) {
+    if (!name) return null;
+    const n = name.toLowerCase();
+    if (n.includes('crankshaft')) return 'ei-crankshaft';
+    if (n.includes('camshaft')) return 'ei-camshaft';
+    if (n.includes('cylinder')) return 'ei-cylinder';
+    if (n.includes('piston head')) return 'ei-piston-head';
+    if (n.includes('piston_rod') || n.includes('piston pin') || n.includes('piston_pin')) return 'ei-piston-pin';
+    if (n.includes('engine valve')) return 'ei-valves';
+    if (n.includes('push_rods') || n.includes('pushrods')) return 'ei-pushrods';
+    if (n.includes('rocker')) return 'ei-rocker-arm';
+    if (n.includes('magneto_teardown')) return 'ei-magneto';
+    if (n.includes('cable_magneto')) return 'ei-ignition-cables';
+    if (n.includes('fuel_pump')) return 'ei-fuel-pump';
+    if (n.includes('fuel_control_valve')) return 'ei-fuel-control';
+    if (n.includes('gearcover')) return 'ei-gear-cover';
+    if (n.includes('exhaust_muffeler') || n.includes('exhaust')) return 'ei-exhaust-muffler';
+    if (n.includes('propeller')) return 'pr-blades';
+    if (n.includes('alternator')) return 'el-alternator';
+    if (n.includes('body')) return 'pp-cylinders';
+    return null;
+  }
+
+  function loadEngineGlb(url) {
+    engineGlbLoading = true;
+    showLoading(true, 'Loading engine_ni_dave.glb...', 5);
+
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        // Hide procedural engine fallback & replace with real SolidWorks H-O-4 engine
+        if (subModels.engine && subModels.engine.root) {
+          scene.remove(subModels.engine.root);
+        }
+
+        const raw = gltf.scene;
+        // Tilt the vertically-opposed SolidWorks export into a true flat horizontal BOXER (H-O-4):
+        //  - Z rotation -90deg: cylinders flat left/right (+/-X), camshaft on top (+Y), exhaust muffler underneath (-Y)
+        //  - Y rotation 180deg: propeller faces forward (+Z) matching the Whole Plane
+        const orientGroup = new THREE.Group();
+        orientGroup.rotation.y = Math.PI;
+        const tiltGroup = new THREE.Group();
+        tiltGroup.rotation.z = -Math.PI / 2;
+        tiltGroup.add(raw);
+        orientGroup.add(tiltGroup);
+
+        orientGroup.updateMatrixWorld(true);
+        const rawBox = new THREE.Box3().setFromObject(orientGroup);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const rawCenter = rawBox.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        const scale = 6.8 / maxDim;
+
+        const root = new THREE.Group();
+        root.name = 'EngineNiDaveRoot';
+        orientGroup.scale.setScalar(scale);
+        orientGroup.position.set(
+          -rawCenter.x * scale,
+          -rawBox.min.y * scale + 0.25,
+          -rawCenter.z * scale
+        );
+        root.add(orientGroup);
+        scene.add(root);
+        root.updateMatrixWorld(true);
+
+        const normBox = new THREE.Box3().setFromObject(root);
+        const normCenter = normBox.getCenter(new THREE.Vector3());
+
+        const clickables = [];
+        const explodeItems = [];
+        const hotspotMap = new Map(); // one clean pin per unique partId
+
+        raw.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) obj.material.envMapIntensity = 1.15;
+
+            // Resolve partId from mesh name or ancestor node name
+            let partId = null;
+            let cur = obj;
+            while (cur && cur !== raw) {
+              const mapped = mapEngineNodeToPartId(cur.name);
+              if (mapped) {
+                partId = mapped;
+                break;
+              }
+              cur = cur.parent;
+            }
+            if (partId) {
+              obj.userData.partId = partId;
+              clickables.push(obj);
+
+              const mBox = new THREE.Box3().setFromObject(obj);
+              const mCenter = mBox.getCenter(new THREE.Vector3());
+              if (!hotspotMap.has(partId)) {
+                hotspotMap.set(partId, { partId, pos: mCenter.clone() });
+              }
+
+              // Prepare smooth radial exploded view offset
+              const dir = mCenter.clone().sub(normCenter);
+              if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
+              dir.normalize().multiplyScalar(1.35);
+              // Convert world offset to local parent space
+              const parent = obj.parent;
+              if (parent) {
+                explodeItems.push({
+                  obj,
+                  base: obj.position.clone(),
+                  offset: dir.multiplyScalar(1 / scale)
+                });
+              }
+            }
+          }
+        });
+
+        const hotspots = Array.from(hotspotMap.values());
+        subModels.engine = {
+          root,
+          clickables,
+          hotspots,
+          defaultCamera: {
+            pos: new THREE.Vector3(normCenter.x - 5.2, normCenter.y + 3.0, normCenter.z + 5.8),
+            target: normCenter.clone()
+          },
+          update() {},
+          setExplode(e) {
+            explodeItems.forEach(({ obj, base, offset }) => {
+              obj.position.copy(base).addScaledVector(offset, e);
+            });
+          }
+        };
+
+        root.visible = state.activeModel === 'engine';
+        engineGlbLoaded = true;
+        engineGlbLoading = false;
+        showLoading(false);
+
+        if (state.activeModel === 'engine') {
+          const cam = subModels.engine.defaultCamera;
+          animateCamera(cam.pos, cam.target, true);
+          buildHotspots();
+          if (els.fileStatus) {
+            els.fileStatus.textContent = `Loaded engine_ni_dave.glb (${clickables.length} interactive meshes)`;
+            els.fileStatus.classList.remove('hidden');
+          }
+        }
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          showLoading(true, `Loading engine_ni_dave.glb... ${pct}%`, pct);
+        } else {
+          const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
+          showLoading(true, `Loading engine_ni_dave.glb... (${mb} MB)`, 60);
+        }
+      },
+      (err) => {
+        engineGlbLoading = false;
+        console.error('[Cessna3DViewer] Failed to load engine_ni_dave.glb:', err);
+        showLoading(false);
+        buildHotspots();
+      }
+    );
+  }
+
   function setExplodeAmount(amount) {
     state.explodeAmount = Math.max(0, Math.min(1, amount));
     if (els.explodeLabel) {
       els.explodeLabel.textContent = `${Math.round(state.explodeAmount * 100)}%`;
+    }
+
+    if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
+      subModels[state.activeModel].setExplode(state.explodeAmount);
+      return;
     }
 
     const e = state.explodeAmount;
@@ -957,6 +1210,42 @@ window.Cessna3DViewer = (function () {
     els.hotspotLayer.innerHTML = '';
     hotspotItems = [];
 
+    // Standalone sub-assembly model hotspots
+    if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
+      subModels[state.activeModel].hotspots.forEach(({ partId, pos }) => {
+        const found = findPartById(partId);
+        if (!found) return;
+        const { category, part } = found;
+        const isSelected = part.id === state.activePartId;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 will-change-transform';
+        wrapper.style.zIndex = isSelected ? '30' : '15';
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.title = `${part.name} (${category.ata})`;
+        pin.className = [
+          'pointer-events-auto rounded-full border-2 transition-transform cursor-pointer focus:outline-none block',
+          isSelected
+            ? 'w-5 h-5 bg-amber-400 border-white scale-110 shadow-[0_0_16px_rgba(251,191,36,0.9)]'
+            : 'w-3.5 h-3.5 bg-emerald-400 border-emerald-950 hotspot-pin hover:scale-125'
+        ].join(' ');
+        pin.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handlePartClick(part.id);
+        });
+        wrapper.appendChild(pin);
+        if (isSelected) {
+          const label = document.createElement('div');
+          label.className = 'mt-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-400/70 text-white text-[11px] font-bold whitespace-nowrap shadow-lg -translate-x-1/2 left-1/2 relative';
+          label.textContent = part.name;
+          wrapper.appendChild(label);
+        }
+        els.hotspotLayer.appendChild(wrapper);
+        hotspotItems.push({ part, category, el: wrapper, worldPos: pos.clone() });
+      });
+      return;
+    }
+
     const categories = window.CESSNA_DATA || [];
     const entries = [];
     categories.forEach((cat) => {
@@ -1178,12 +1467,17 @@ window.Cessna3DViewer = (function () {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
-    if (propSpinPivot && state.propSpinning) {
+    // Update active standalone sub-assembly animation
+    if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
+      subModels[state.activeModel].update(dt, t, state.propSpinning);
+    }
+
+    if (state.activeModel === 'whole' && propSpinPivot && state.propSpinning) {
       propSpinPivot.rotation.z += dt * 10.5;
     }
 
     // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons
-    if (state.propSpinning && (state.xrayMode || state.explodeAmount > 0.05)) {
+    if (state.activeModel === 'whole' && state.propSpinning && (state.xrayMode || state.explodeAmount > 0.05)) {
       if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 6.0;
       if (engineCamshaft) engineCamshaft.rotation.z += dt * 3.0;
       for (let i = 0; i < enginePistons.length; i++) {
@@ -1227,6 +1521,7 @@ window.Cessna3DViewer = (function () {
 
   return {
     init,
+    setActiveModel,
     applyPreset,
     setCategoryFilter,
     setChallengeMode,

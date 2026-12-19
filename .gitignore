@@ -3,3 +3,6 @@ node_modules/
 Thumbs.db
 *.log
 .vercel/
+# Ignore duplicate root GLB copies (app loads from ./assets/models/)
+/engine_ni_dave.glb
+/cessna_whole_body.glb

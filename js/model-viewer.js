@@ -93,8 +93,9 @@ window.Cessna3DViewer = (function () {
   let pointerDownPos = { x: 0, y: 0 };
 
   let hotspotItems = [];
-  const originalEmissives = new Map();
+  const originalMaterials = []; // Array<{ mesh, material, clones }>
   let highlightedObj = null;
+  let selectionBoxHelper = null;
 
   const els = {};
 
@@ -166,10 +167,10 @@ window.Cessna3DViewer = (function () {
     pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-    const hemi = new THREE.HemisphereLight(0xf0fdf4, 0x1e3a29, 0.95);
+    const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x334155, 1.2);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
     keyLight.position.set(10, 16, 12);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -183,9 +184,14 @@ window.Cessna3DViewer = (function () {
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x86efac, 0.95);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 1.4);
     rimLight.position.set(-10, 6, -12);
     scene.add(rimLight);
+
+    // Soft front-low fill light so undersides (landing gear, pitot, exhaust, pedals) are crisp
+    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.95);
+    fillLight.position.set(-4, 2.5, 12);
+    scene.add(fillLight);
 
     // Moody dark GTA V–style hangar atmospheric depth
     scene.fog = new THREE.FogExp2(0x0b0f13, 0.022);
@@ -277,13 +283,14 @@ window.Cessna3DViewer = (function () {
     });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
-      if (!modelRoot || !els.tooltip) return;
+      if (!els.tooltip) return;
+      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
+      if (!activeSub && !modelRoot) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointer, camera);
-      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
       const targets = activeSub
         ? [...activeSub.clickables]
         : state.xrayMode
@@ -1246,13 +1253,33 @@ window.Cessna3DViewer = (function () {
         const brakeCalMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.3 });
         const hydLineMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.65, roughness: 0.35 });
 
-        // Nose Shimmy Dampener across steering strut
-        const shimmy = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 14), brakeCalMat);
-        shimmy.rotation.z = Math.PI / 2;
+        // Nose Shimmy Dampener with chrome end-caps across steering strut
+        const shimmy = new THREE.Group();
+        const shimmyBody = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.85, 16), brakeCalMat);
+        shimmyBody.rotation.z = Math.PI / 2;
+        shimmy.add(shimmyBody);
+        [-0.44, 0.44].forEach((sx) => {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.08, 12), wheelRimMat);
+          cap.rotation.z = Math.PI / 2;
+          cap.position.x = sx;
+          shimmy.add(cap);
+        });
+        shimmy.traverse((c) => { if (c.isMesh) { c.userData.partId = 'lg-shimmy-damper'; c.castShadow = true; clickables.push(c); } });
         addMissingGearPart(shimmy, 'lg-shimmy-damper', new THREE.Vector3(0.28, 1.55, 0.42), new THREE.Vector3(1.1, 0.35, 1.15));
 
-        // Brake Master Cylinders (forward cabin toe-pedal bar)
-        const masterCyl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.28, 0.34), brakeCalMat);
+        // Brake Master Cylinders with twin fluid reservoirs & toe-pedal bar
+        const masterCyl = new THREE.Group();
+        const mcBar = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.22), brakeRotorMat);
+        masterCyl.add(mcBar);
+        [-0.48, 0.48].forEach((mx) => {
+          const res = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 14), brakeCalMat);
+          res.position.set(mx, 0.18, 0.05);
+          masterCyl.add(res);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), wheelRimMat);
+          cap.position.set(mx, 0.4, 0.05);
+          masterCyl.add(cap);
+        });
+        masterCyl.traverse((c) => { if (c.isMesh) { c.userData.partId = 'hy-master-cyl'; c.castShadow = true; clickables.push(c); } });
         addMissingGearPart(masterCyl, 'hy-master-cyl', new THREE.Vector3(0, 3.65, -0.75), new THREE.Vector3(0, 1.45, -0.6));
 
         // Left & Right Spring-Steel Main Gear Legs + Main Wheels + Brake Discs + Calipers + Hydraulic Lines
@@ -1474,29 +1501,67 @@ window.Cessna3DViewer = (function () {
         );
         addMissingEngPart(fwPlate, 'af-firewall', new THREE.Vector3(normCenter.x, normCenter.y, normBox.min.z - 0.35), new THREE.Vector3(0, 0, -2.0));
 
-        const oilCooler = new THREE.Mesh(
-          new THREE.BoxGeometry(0.9, 0.72, 0.42),
-          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.35 })
+        const oilCooler = new THREE.Group();
+        const ocCore = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, 0.72, 0.36),
+          new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.28 })
         );
+        oilCooler.add(ocCore);
+        const finMatOc = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.22 });
+        for (let fy = -0.26; fy <= 0.26; fy += 0.13) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.03, 0.42), finMatOc);
+          fin.position.y = fy;
+          oilCooler.add(fin);
+        }
+        oilCooler.traverse((c) => { if (c.isMesh) { c.userData.partId = 'pp-oil-cooler'; c.castShadow = true; clickables.push(c); } });
         addMissingEngPart(oilCooler, 'pp-oil-cooler', new THREE.Vector3(normCenter.x + 1.35, normCenter.y + 0.3, normBox.min.z + 0.4), new THREE.Vector3(1.8, 0.6, -0.5));
 
-        const batteryBox = new THREE.Mesh(
+        const batteryBox = new THREE.Group();
+        const batCase = new THREE.Mesh(
           new THREE.BoxGeometry(0.68, 0.62, 0.72),
           new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.25, roughness: 0.4 })
         );
+        const batLid = new THREE.Mesh(
+          new THREE.BoxGeometry(0.72, 0.1, 0.76),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
+        );
+        batLid.position.y = 0.31;
+        const posPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+        posPost.position.set(0.18, 0.4, 0.16);
+        const negPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        negPost.position.set(-0.18, 0.4, 0.16);
+        batteryBox.add(batCase, batLid, posPost, negPost);
+        batteryBox.traverse((c) => { if (c.isMesh) { c.userData.partId = 'el-battery'; c.castShadow = true; clickables.push(c); } });
         addMissingEngPart(batteryBox, 'el-battery', new THREE.Vector3(normCenter.x - 1.25, normCenter.y - 0.1, normBox.min.z - 0.1), new THREE.Vector3(-1.8, -0.2, -1.2));
 
-        const airIntake = new THREE.Mesh(
+        const airIntake = new THREE.Group();
+        const intakeDuct = new THREE.Mesh(
           new THREE.CylinderGeometry(0.32, 0.38, 0.55, 16),
-          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.4, roughness: 0.45 })
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.45, roughness: 0.4 })
         );
-        airIntake.rotation.x = Math.PI / 2;
+        intakeDuct.rotation.x = Math.PI / 2;
+        const intakeRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.34, 0.04, 10, 20),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 })
+        );
+        intakeRing.position.z = 0.26;
+        airIntake.add(intakeDuct, intakeRing);
+        airIntake.traverse((c) => { if (c.isMesh) { c.userData.partId = 'pp-cowling'; c.castShadow = true; clickables.push(c); } });
         addMissingEngPart(airIntake, 'pp-cowling', new THREE.Vector3(normCenter.x, normCenter.y - 0.75, normBox.max.z - 0.55), new THREE.Vector3(0, -1.5, 1.3));
 
-        const altBelt = new THREE.Mesh(
-          new THREE.TorusGeometry(0.45, 0.045, 10, 24),
-          new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 })
+        const altBelt = new THREE.Group();
+        const beltLoop = new THREE.Mesh(
+          new THREE.TorusGeometry(0.45, 0.048, 12, 28),
+          new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 })
         );
+        const pulleyWheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.18, 0.1, 18),
+          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 })
+        );
+        pulleyWheel.rotation.x = Math.PI / 2;
+        pulleyWheel.position.set(0.28, 0, 0);
+        altBelt.add(beltLoop, pulleyWheel);
+        altBelt.traverse((c) => { if (c.isMesh) { c.userData.partId = 'pr-alternator-belt'; c.castShadow = true; clickables.push(c); } });
         addMissingEngPart(altBelt, 'pr-alternator-belt', new THREE.Vector3(normCenter.x + 0.48, normCenter.y - 0.25, normBox.max.z - 0.85), new THREE.Vector3(0.9, -0.5, 1.8));
 
         const hotspots = Array.from(hotspotMap.values());
@@ -1614,7 +1679,6 @@ window.Cessna3DViewer = (function () {
         landingLightMeshes = [];
         propellerNode = null;
         propSpinPivot = null;
-        originalEmissives.clear();
 
         const raw = gltf.scene;
         const rawBox = new THREE.Box3().setFromObject(raw);
@@ -2359,31 +2423,53 @@ window.Cessna3DViewer = (function () {
 
   function highlightObject(node) {
     highlightedObj = node;
+    // Clone materials per highlighted mesh so shared materials NEVER highlight unrelated parts!
     node.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      mats.forEach((mat) => {
-        if (mat.emissive && !originalEmissives.has(mat)) {
-          originalEmissives.set(mat, {
-            color: mat.emissive.clone(),
-            intensity: mat.emissiveIntensity ?? 1
-          });
-          mat.emissive.setHex(0x451a03);
-          mat.emissiveIntensity = 0.85;
+      const origMat = obj.material;
+      if (Array.isArray(origMat)) {
+        const clones = origMat.map((m) => {
+          const c = m.clone();
+          if (c.emissive) {
+            c.emissive.setHex(0xd97706);
+            c.emissiveIntensity = 0.65;
+          }
+          return c;
+        });
+        originalMaterials.push({ mesh: obj, material: origMat, clones });
+        obj.material = clones;
+      } else {
+        const c = origMat.clone();
+        if (c.emissive) {
+          c.emissive.setHex(0xd97706);
+          c.emissiveIntensity = 0.65;
         }
-      });
+        originalMaterials.push({ mesh: obj, material: origMat, clones: [c] });
+        obj.material = c;
+      }
     });
+
+    // Add crisp glowing amber bounding outline box around the exact selected part
+    const box = new THREE.Box3().setFromObject(node);
+    if (!box.isEmpty()) {
+      selectionBoxHelper = new THREE.Box3Helper(box, 0xfbbf24);
+      scene.add(selectionBoxHelper);
+    }
   }
 
   function clearHighlight() {
-    if (!highlightedObj) return;
-    originalEmissives.forEach((orig, mat) => {
-      if (mat.emissive) {
-        mat.emissive.copy(orig.color);
-        mat.emissiveIntensity = orig.intensity;
-      }
-    });
-    originalEmissives.clear();
+    for (let i = 0; i < originalMaterials.length; i++) {
+      const { mesh, material, clones } = originalMaterials[i];
+      mesh.material = material;
+      clones.forEach((c) => c.dispose());
+    }
+    originalMaterials.length = 0;
+    if (selectionBoxHelper) {
+      scene.remove(selectionBoxHelper);
+      selectionBoxHelper.geometry?.dispose();
+      selectionBoxHelper.material?.dispose();
+      selectionBoxHelper = null;
+    }
     highlightedObj = null;
   }
 
@@ -2443,6 +2529,9 @@ window.Cessna3DViewer = (function () {
         if (pointerArrowGroup) {
           pointerArrowGroup.position.set(livePos.x, livePos.y + 0.25 + 0.14 * Math.sin(t * 5.0), livePos.z);
           pointerArrowGroup.rotation.y += dt * 1.8;
+        }
+        if (selectionBoxHelper && activeTrackedMesh) {
+          selectionBoxHelper.box.setFromObject(activeTrackedMesh);
         }
       }
       beaconRing.lookAt(camera.position);

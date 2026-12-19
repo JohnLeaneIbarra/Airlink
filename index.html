@@ -6,6 +6,9 @@
   <title>Cessna 172 Parts ID — AMT Learning Tool</title>
   <meta name="description" content="Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students." />
 
+  <!-- Preconnect CDNs for faster startup -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <!-- Inter Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -141,7 +144,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12">
           <!-- Left: Real Cessna 172 Photo Hero Preview -->
           <div class="lg:col-span-8 relative min-h-[260px] sm:min-h-[320px] flex flex-col justify-between p-5 sm:p-6 overflow-hidden bg-slate-900">
-            <img src="./assets/images/cessna-172-hero.jpg" alt="Cessna 172 Skyhawk in flight"
+            <img src="./assets/images/cessna-172-hero.jpg" alt="Cessna 172 Skyhawk in flight" decoding="async"
                  class="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105" />
             <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-slate-950/40 pointer-events-none"></div>
 

@@ -97,6 +97,90 @@ window.Cessna3DViewer = (function () {
   let highlightedObj = null;
   let selectionBoxHelper = null;
 
+  // Performance: reusable scratch math objects (zero GC pressure in render loop)
+  const _tmpBox = new THREE.Box3();
+  const _tmpCenter = new THREE.Vector3();
+  const _tmpProj = new THREE.Vector3();
+
+  // Performance: demand-driven rendering, tab/view pausing & throttled hover raycasting
+  let isPaused = true; // starts paused until user opens 3D Explorer tab
+  let isPageHidden = document.hidden;
+  let needsRender = true;
+  let rafId = null;
+  let isDragging = false;
+  let pendingHoverEvent = null;
+  let hoverRafPending = false;
+  let activeBoundsDirty = true;
+
+  function markDirty(updateShadow = false) {
+    needsRender = true;
+    if (updateShadow && renderer) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (updateShadow) {
+      activeBoundsDirty = true;
+    }
+    scheduleFrame();
+  }
+
+  function setPaused(paused) {
+    isPaused = !!paused;
+    if (!isPaused && !isPageHidden) {
+      clock.getDelta(); // prevent huge dt jump after pausing
+      markDirty(true);
+    } else if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function hasContinuousAnimation() {
+    if (state.autoRotate) return true;
+    if (camAnim) return true;
+    if (beaconRing && beaconRing.visible) return true;
+    if (state.lightsOn && (state.activeModel === 'whole' || state.activeModel === 'wing')) return true;
+    if (state.propSpinning) {
+      if (state.activeModel === 'whole' && (propSpinPivot || state.xrayMode || state.explodeAmount > 0.05)) return true;
+      if (state.activeModel !== 'whole' && subModels[state.activeModel]) return true;
+    }
+    return false;
+  }
+
+  function scheduleFrame() {
+    if (isPaused || isPageHidden || rafId !== null) return;
+    rafId = requestAnimationFrame(animate);
+  }
+
+  function disposeObjectTree(rootObj) {
+    if (!rootObj) return;
+    const geometries = new Set();
+    const materials = new Set();
+    rootObj.traverse((obj) => {
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => materials.add(m));
+        else materials.add(obj.material);
+      }
+    });
+    materials.forEach((mat) => {
+      ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'bumpMap', 'alphaMap'].forEach((k) => {
+        if (mat[k] && typeof mat[k].dispose === 'function') mat[k].dispose();
+      });
+      if (typeof mat.dispose === 'function') mat.dispose();
+    });
+    geometries.forEach((geo) => {
+      if (typeof geo.dispose === 'function') geo.dispose();
+    });
+  }
+
+  function freezeStaticTree(group) {
+    if (!group) return;
+    group.updateMatrixWorld(true);
+    group.traverse((obj) => {
+      if (!obj.isLight) obj.matrixAutoUpdate = false;
+    });
+  }
+
   const els = {};
 
   function init(options = {}) {
@@ -139,8 +223,21 @@ window.Cessna3DViewer = (function () {
       scene.add(sm.root);
     });
     bindControls();
+    document.addEventListener('visibilitychange', () => {
+      isPageHidden = document.hidden;
+      if (!isPageHidden && !isPaused) {
+        clock.getDelta();
+        markDirty(false);
+      } else if (isPageHidden && rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    });
     loadModel(DEFAULT_MODEL_URL, 'Cessna 172');
-    animate();
+    // Render one initial frame when ready; continuous loop resumes on entering 3D Explorer tab
+    const explorerEl = document.getElementById('view-explorer');
+    isPaused = explorerEl ? explorerEl.classList.contains('hidden') : false;
+    markDirty(true);
   }
 
   function setupThree() {
@@ -160,12 +257,19 @@ window.Cessna3DViewer = (function () {
     renderer.toneMappingExposure = 1.15;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // re-render shadows only when geometry/lights actually change
+    renderer.shadowMap.needsUpdate = true;
 
     renderer.domElement.className = 'w-full h-full block outline-none cursor-grab active:cursor-grabbing';
+    renderer.domElement.style.touchAction = 'none';
     els.stage.insertBefore(renderer.domElement, els.stage.firstChild);
 
     pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envScene = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    envScene.dispose();
+    pmrem.dispose();
+    pmrem = null;
 
     const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x334155, 1.2);
     scene.add(hemi);
@@ -203,6 +307,8 @@ window.Cessna3DViewer = (function () {
     gridHelper.material.opacity = 0.35;
     gridHelper.material.transparent = true;
     gridHelper.visible = false;
+    gridHelper.matrixAutoUpdate = false;
+    gridHelper.updateMatrix();
     scene.add(gridHelper);
     state.gridVisible = false;
     if (els.toggleGrid) {
@@ -216,6 +322,8 @@ window.Cessna3DViewer = (function () {
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = 0.004;
     shadowPlane.receiveShadow = true;
+    shadowPlane.matrixAutoUpdate = false;
+    shadowPlane.updateMatrix();
     scene.add(shadowPlane);
 
     // Build moody GTA V–style Dark Concrete & Fluorescent Hangar
@@ -272,29 +380,39 @@ window.Cessna3DViewer = (function () {
 
     controls.addEventListener('start', () => {
       camAnim = null;
+      markDirty(false);
+    });
+    controls.addEventListener('change', () => {
+      markDirty(false);
     });
 
     // Double-click resets camera smoothly
     renderer.domElement.addEventListener('dblclick', () => applyPreset('iso'));
 
-    // Hover tooltip & raycast picking
+    // Hover tooltip & raycast picking (rAF-throttled and skipped during orbit drag)
     renderer.domElement.addEventListener('pointerdown', (e) => {
+      isDragging = true;
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (els.tooltip) els.tooltip.classList.add('hidden');
     });
 
-    renderer.domElement.addEventListener('pointermove', (e) => {
-      if (!els.tooltip) return;
+    function runHoverRaycast() {
+      hoverRafPending = false;
+      const e = pendingHoverEvent;
+      pendingHoverEvent = null;
+      if (!e || isDragging || isPaused || isPageHidden || !els.tooltip) return;
       const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
       if (!activeSub && !modelRoot) return;
       const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointer, camera);
       const targets = activeSub
-        ? [...activeSub.clickables]
+        ? activeSub.clickables
         : state.xrayMode
-        ? [...clickableProcedural]
+        ? clickableProcedural
         : [...clickableProcedural, modelRoot];
       const hits = raycaster.intersectObjects(targets, true);
 
@@ -311,24 +429,41 @@ window.Cessna3DViewer = (function () {
       }
       renderer.domElement.style.cursor = 'grab';
       els.tooltip.classList.add('hidden');
+    }
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!els.tooltip || isDragging || isPaused) return;
+      pendingHoverEvent = e;
+      if (!hoverRafPending) {
+        hoverRafPending = true;
+        requestAnimationFrame(runHoverRaycast);
+      }
     });
 
     renderer.domElement.addEventListener('pointerleave', () => {
+      isDragging = false;
+      pendingHoverEvent = null;
       if (els.tooltip) els.tooltip.classList.add('hidden');
     });
 
+    renderer.domElement.addEventListener('pointercancel', () => {
+      isDragging = false;
+      pendingHoverEvent = null;
+    });
+
     renderer.domElement.addEventListener('pointerup', (e) => {
+      isDragging = false;
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (dist > 6 || !modelRoot) return;
+      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
+      if (dist > 6 || (!modelRoot && !activeSub)) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointer, camera);
-      const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
       const targets = activeSub
-        ? [...activeSub.clickables]
+        ? activeSub.clickables
         : [...clickableProcedural, modelRoot];
       const hits = raycaster.intersectObjects(targets, true);
       if (hits.length > 0) {
@@ -382,14 +517,16 @@ window.Cessna3DViewer = (function () {
     centerLine.position.set(0, 0.002, 0);
     hangarGroup.add(centerLine);
 
-    // Zebra bay hash stripes along right & left lanes
+    // Zebra bay hash stripes along right & left lanes (shared geometries)
+    const zebraRGeo = new THREE.PlaneGeometry(4.2, 0.78);
+    const zebraLGeo = new THREE.PlaneGeometry(4.2, 0.14);
     for (let z = -D / 2 + 2.5; z <= D / 2 - 2.5; z += 1.9) {
-      const zBarR = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.78), darkStripe);
+      const zBarR = new THREE.Mesh(zebraRGeo, darkStripe);
       zBarR.rotation.x = -Math.PI / 2;
       zBarR.position.set(3.2, 0.002, z);
       hangarGroup.add(zBarR);
 
-      const zBarL = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.14), whitePaint);
+      const zBarL = new THREE.Mesh(zebraLGeo, whitePaint);
       zBarL.rotation.x = -Math.PI / 2;
       zBarL.position.set(-3.2, 0.002, z);
       hangarGroup.add(zBarL);
@@ -424,8 +561,9 @@ window.Cessna3DViewer = (function () {
     backGlow.position.set(0, 2.0, -D / 2 + 0.05);
     hangarGroup.add(backGlow);
 
+    const slatGeo = new THREE.BoxGeometry(0.12, 2.7, 0.18);
     for (let sx = -W / 2 + 2.2; sx <= W / 2 - 2.2; sx += 0.95) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.7, 0.18), steelMat);
+      const slat = new THREE.Mesh(slatGeo, steelMat);
       slat.position.set(sx, 2.0, -D / 2 + 0.12);
       hangarGroup.add(slat);
     }
@@ -450,13 +588,14 @@ window.Cessna3DViewer = (function () {
     rightCurb.position.set(W / 2 - 0.16, 0.92, 0);
     hangarGroup.add(rightCurb);
 
-    // Vertical structural steel mesh posts along right wall
+    // Vertical structural steel mesh posts along right wall (shared geometry)
+    const postGeo = new THREE.BoxGeometry(0.24, H, 0.24);
     for (let pz = -D / 2 + 2; pz <= D / 2 - 2; pz += 3.2) {
-      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.24, H, 0.24), steelMat);
+      const postR = new THREE.Mesh(postGeo, steelMat);
       postR.position.set(W / 2 - 0.14, H / 2, pz);
       hangarGroup.add(postR);
 
-      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.24, H, 0.24), steelMat);
+      const postL = new THREE.Mesh(postGeo, steelMat);
       postL.position.set(-W / 2 + 0.14, H / 2, pz);
       hangarGroup.add(postL);
     }
@@ -476,23 +615,27 @@ window.Cessna3DViewer = (function () {
     const tubeMat = new THREE.MeshBasicMaterial({ color: 0xf0f9ff });
     const tubeHaloMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28 });
 
-    // Crossbeams every 3.6 units
+    // Crossbeams every 3.6 units (shared geometries across all fluorescent bays)
+    const beamGeo = new THREE.BoxGeometry(W, 0.36, 0.34);
+    const housingGeo = new THREE.BoxGeometry(3.4, 0.09, 0.18);
+    const tubeGeo = new THREE.BoxGeometry(3.2, 0.07, 0.11);
+    const haloGeo = new THREE.BoxGeometry(3.5, 0.02, 0.42);
     for (let z = -D / 2 + 2.4; z <= D / 2 - 2.4; z += 3.6) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.36, 0.34), steelMat);
+      const beam = new THREE.Mesh(beamGeo, steelMat);
       beam.position.set(0, H - 0.18, z);
       hangarGroup.add(beam);
 
       // 3 glowing fluorescent tube fixtures across each bay row
       [-8.0, 0.0, 8.0].forEach((lx) => {
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.09, 0.18), steelMat);
+        const housing = new THREE.Mesh(housingGeo, steelMat);
         housing.position.set(lx, H - 0.4, z);
         hangarGroup.add(housing);
 
-        const tube = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.07, 0.11), tubeMat);
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
         tube.position.set(lx, H - 0.44, z);
         hangarGroup.add(tube);
 
-        const halo = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.02, 0.42), tubeHaloMat);
+        const halo = new THREE.Mesh(haloGeo, tubeHaloMat);
         halo.position.set(lx, H - 0.47, z);
         hangarGroup.add(halo);
       });
@@ -528,6 +671,7 @@ window.Cessna3DViewer = (function () {
     exitSign.position.set(1.2, H - 1.0, -D / 2 + 1.8);
     hangarGroup.add(exitSign);
 
+    freezeStaticTree(hangarGroup);
     scene.add(hangarGroup);
   }
 
@@ -569,6 +713,7 @@ window.Cessna3DViewer = (function () {
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height);
+    markDirty(false);
   }
 
   function setToggleStyle(btn, on, label) {
@@ -595,6 +740,7 @@ window.Cessna3DViewer = (function () {
         state.hotspotsVisible = !state.hotspotsVisible;
         setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);
         if (els.hotspotLayer) els.hotspotLayer.classList.toggle('hidden', !state.hotspotsVisible);
+        if (state.hotspotsVisible) updateHotspotPositions(true);
       });
     }
 
@@ -618,6 +764,7 @@ window.Cessna3DViewer = (function () {
           els.stage.classList.toggle('blueprint-grid', state.gridVisible);
           els.stage.classList.toggle('hangar-bg', !state.gridVisible);
         }
+        markDirty(false);
       });
     }
 
@@ -625,6 +772,7 @@ window.Cessna3DViewer = (function () {
       els.toggleProp.addEventListener('click', () => {
         state.propSpinning = !state.propSpinning;
         setToggleStyle(els.toggleProp, state.propSpinning, `Prop: ${state.propSpinning ? 'ON' : 'OFF'}`);
+        markDirty(false);
       });
     }
 
@@ -639,6 +787,7 @@ window.Cessna3DViewer = (function () {
         state.lightsOn = !state.lightsOn;
         setToggleStyle(els.toggleLights, state.lightsOn, `Lights: ${state.lightsOn ? 'ON' : 'OFF'}`);
         updateLightsVisibility();
+        markDirty(false);
       });
     }
 
@@ -647,6 +796,7 @@ window.Cessna3DViewer = (function () {
         state.autoRotate = !state.autoRotate;
         if (controls) controls.autoRotate = state.autoRotate;
         setToggleStyle(els.toggleAutoRotate, state.autoRotate, `Spin: ${state.autoRotate ? 'ON' : 'OFF'}`);
+        markDirty(false);
       });
     }
 
@@ -714,6 +864,7 @@ window.Cessna3DViewer = (function () {
     if (internalPartsGroup) {
       internalPartsGroup.visible = state.xrayMode || state.explodeAmount > 0.05;
     }
+    markDirty(true);
   }
 
   function computeLocalOffset(obj, worldOffsetVec) {
@@ -806,6 +957,7 @@ window.Cessna3DViewer = (function () {
     }
 
     buildHotspots();
+    markDirty(true);
     if (state.onModelChange) state.onModelChange(mode);
   }
 
@@ -1643,10 +1795,12 @@ window.Cessna3DViewer = (function () {
 
     if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
       subModels[state.activeModel].setExplode(state.explodeAmount);
+      markDirty(true);
       return;
     }
 
     applyWholePlaneExplode(state.explodeAmount);
+    markDirty(true);
   }
 
   function updateLightsVisibility() {
@@ -1669,6 +1823,7 @@ window.Cessna3DViewer = (function () {
       (gltf) => {
         if (modelRoot) {
           scene.remove(modelRoot);
+          disposeObjectTree(modelRoot);
           modelRoot = null;
         }
         clearHighlight();
@@ -2117,6 +2272,7 @@ window.Cessna3DViewer = (function () {
     els.loadingOverlay.classList.toggle('hidden', !show);
     if (els.loadingText && text) els.loadingText.textContent = text;
     if (els.loadingBar) els.loadingBar.style.width = `${pct}%`;
+    if (!show) markDirty(true);
   }
 
   function pos3dToWorld(pos3d) {
@@ -2174,6 +2330,8 @@ window.Cessna3DViewer = (function () {
         els.hotspotLayer.appendChild(wrapper);
         hotspotItems.push({ part, category, el: wrapper, worldPos: pos.clone() });
       });
+      updateHotspotPositions(true);
+      markDirty(false);
       return;
     }
 
@@ -2234,29 +2392,45 @@ window.Cessna3DViewer = (function () {
       els.hotspotLayer.appendChild(wrapper);
       hotspotItems.push({ part, category, el: wrapper, worldPos });
     });
+    updateHotspotPositions(true);
+    markDirty(false);
   }
 
-  function updateHotspotPositions() {
+  function updateHotspotPositions(force = false) {
     if (!state.hotspotsVisible || !camera || !els.stage || hotspotItems.length === 0) return;
     const width = els.stage.clientWidth;
     const height = els.stage.clientHeight;
-    const projected = new THREE.Vector3();
+    const activePos = activeTrackedMesh && state.activePartId ? getActiveMarkerWorldPos() : null;
 
     for (let i = 0; i < hotspotItems.length; i++) {
       const item = hotspotItems[i];
       // Keep the selected pin locked to the live moved mesh in Exploded View
-      if (item.part.id === state.activePartId && activeTrackedMesh) {
-        const live = getActiveMarkerWorldPos();
-        if (live) item.worldPos.copy(live);
+      if (item.part.id === state.activePartId && activePos) {
+        item.worldPos.copy(activePos);
       }
-      projected.copy(item.worldPos).project(camera);
-      if (projected.z > 1 || projected.z < -1) {
-        item.el.style.display = 'none';
+      _tmpProj.copy(item.worldPos).project(camera);
+      const visible = _tmpProj.z <= 1 && _tmpProj.z >= -1;
+      if (!visible) {
+        if (force || item._lastVis !== false) {
+          item.el.style.display = 'none';
+          item._lastVis = false;
+        }
         continue;
       }
-      item.el.style.display = 'block';
-      item.el.style.left = `${(projected.x * 0.5 + 0.5) * width}px`;
-      item.el.style.top = `${(-projected.y * 0.5 + 0.5) * height}px`;
+      if (force || item._lastVis !== true) {
+        item.el.style.display = 'block';
+        item._lastVis = true;
+      }
+      const x = Math.round((_tmpProj.x * 0.5 + 0.5) * width);
+      const y = Math.round((-_tmpProj.y * 0.5 + 0.5) * height);
+      if (force || item._lastX !== x) {
+        item.el.style.left = `${x}px`;
+        item._lastX = x;
+      }
+      if (force || item._lastY !== y) {
+        item.el.style.top = `${y}px`;
+        item._lastY = y;
+      }
     }
   }
 
@@ -2292,6 +2466,7 @@ window.Cessna3DViewer = (function () {
       controls.target.copy(goalTarget);
       controls.update();
       camAnim = null;
+      markDirty(false);
       return;
     }
     camAnim = {
@@ -2301,6 +2476,7 @@ window.Cessna3DViewer = (function () {
       endTarget: goalTarget.clone(),
       progress: 0
     };
+    markDirty(false);
   }
 
   function setCategoryFilter(categoryId) {
@@ -2320,10 +2496,13 @@ window.Cessna3DViewer = (function () {
 
   function getActiveMarkerWorldPos() {
     if (activeTrackedMesh) {
-      const box = new THREE.Box3().setFromObject(activeTrackedMesh);
-      if (!box.isEmpty()) return box.getCenter(new THREE.Vector3());
+      if (activeBoundsDirty) {
+        _tmpBox.setFromObject(activeTrackedMesh);
+        activeBoundsDirty = false;
+      }
+      if (!_tmpBox.isEmpty()) return _tmpBox.getCenter(_tmpCenter);
     }
-    return activeFallbackWorldPos ? activeFallbackWorldPos.clone() : null;
+    return activeFallbackWorldPos ? _tmpCenter.copy(activeFallbackWorldPos) : null;
   }
 
   function focusPart(partId, clickedMesh = null) {
@@ -2455,6 +2634,8 @@ window.Cessna3DViewer = (function () {
       selectionBoxHelper = new THREE.Box3Helper(box, 0xfbbf24);
       scene.add(selectionBoxHelper);
     }
+    activeBoundsDirty = true;
+    markDirty(false);
   }
 
   function clearHighlight() {
@@ -2485,17 +2666,29 @@ window.Cessna3DViewer = (function () {
   const clock = new THREE.Clock();
 
   function animate() {
-    requestAnimationFrame(animate);
+    rafId = null;
+    if (isPaused || isPageHidden) return;
+
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
+    let movedGeometry = false;
+    let frameDirty = needsRender;
 
     // Update active standalone sub-assembly animation
     if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
       subModels[state.activeModel].update(dt, t, state.propSpinning);
+      if (state.propSpinning) {
+        movedGeometry = true;
+        frameDirty = true;
+      } else if (state.activeModel === 'wing' && state.lightsOn) {
+        frameDirty = true; // keep wingtip strobe flashing
+      }
     }
 
     if (state.activeModel === 'whole' && propSpinPivot && state.propSpinning) {
       propSpinPivot.rotation.z += dt * 10.5;
+      movedGeometry = true;
+      frameDirty = true;
     }
 
     // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons
@@ -2506,10 +2699,12 @@ window.Cessna3DViewer = (function () {
         const p = enginePistons[i];
         p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * 6.0 + p.phase));
       }
+      movedGeometry = true;
+      frameDirty = true;
     }
 
     // Animated aviation lighting (tail rotating beacon + wingtip double-flash strobes)
-    if (state.lightsOn) {
+    if (state.lightsOn && state.activeModel === 'whole') {
       const beaconPulse = 0.4 + 0.6 * Math.max(0, Math.sin(t * 4.5));
       if (tailBeaconMesh && tailBeaconMesh.material) tailBeaconMesh.material.emissiveIntensity = 0.6 + 3.2 * beaconPulse;
       if (tailBeaconLight) tailBeaconLight.intensity = 2.6 * beaconPulse;
@@ -2518,10 +2713,13 @@ window.Cessna3DViewer = (function () {
       const strobeOn = (strobePhase < 0.06) || (strobePhase > 0.14 && strobePhase < 0.20);
       if (strobeLeftMesh) strobeLeftMesh.visible = strobeOn;
       if (strobeRightMesh) strobeRightMesh.visible = strobeOn;
+      frameDirty = true;
     }
 
     // Keep beacon dot, pulsing ring, and bobbing 3D pointer arrow locked onto the active clicked part
     if (beaconRing && beaconRing.visible && camera) {
+      if (movedGeometry) activeBoundsDirty = true;
+      const wasBoundsDirty = activeBoundsDirty;
       const livePos = getActiveMarkerWorldPos();
       if (livePos) {
         beaconMesh.position.copy(livePos);
@@ -2530,14 +2728,15 @@ window.Cessna3DViewer = (function () {
           pointerArrowGroup.position.set(livePos.x, livePos.y + 0.25 + 0.14 * Math.sin(t * 5.0), livePos.z);
           pointerArrowGroup.rotation.y += dt * 1.8;
         }
-        if (selectionBoxHelper && activeTrackedMesh) {
-          selectionBoxHelper.box.setFromObject(activeTrackedMesh);
+        if (selectionBoxHelper && activeTrackedMesh && (movedGeometry || wasBoundsDirty)) {
+          selectionBoxHelper.box.copy(_tmpBox);
         }
       }
       beaconRing.lookAt(camera.position);
       const s = 1 + 0.4 * Math.sin(t * 5.2);
       beaconRing.scale.set(s, s, 1);
       beaconRing.material.opacity = 0.55 + 0.35 * Math.sin(t * 5.2);
+      frameDirty = true;
     }
 
     if (camAnim && camera && controls) {
@@ -2546,17 +2745,32 @@ window.Cessna3DViewer = (function () {
       camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
       controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
       if (camAnim.progress >= 1) camAnim = null;
+      frameDirty = true;
     }
 
-    if (controls) controls.update();
-    if (renderer && scene && camera) renderer.render(scene, camera);
+    const controlsChanged = controls ? controls.update() : false;
+    if (controlsChanged) frameDirty = true;
 
-    updateHotspotPositions();
+    if (movedGeometry && renderer) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+
+    if (frameDirty && renderer && scene && camera) {
+      needsRender = false;
+      renderer.render(scene, camera);
+      updateHotspotPositions();
+    }
+
+    // Keep looping only while something is actively moving/animating
+    if (hasContinuousAnimation() || needsRender || controlsChanged) {
+      scheduleFrame();
+    }
   }
 
   return {
     init,
     setActiveModel,
+    setPaused,
     applyPreset,
     setCategoryFilter,
     setChallengeMode,

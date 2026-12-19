@@ -211,8 +211,13 @@
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    if (viewName === 'explorer' && window.Cessna3DViewer && window.Cessna3DViewer.refreshSize) {
-      requestAnimationFrame(() => window.Cessna3DViewer.refreshSize());
+    if (window.Cessna3DViewer) {
+      if (window.Cessna3DViewer.setPaused) {
+        window.Cessna3DViewer.setPaused(viewName !== 'explorer');
+      }
+      if (viewName === 'explorer' && window.Cessna3DViewer.refreshSize) {
+        requestAnimationFrame(() => window.Cessna3DViewer.refreshSize());
+      }
     }
   }
 

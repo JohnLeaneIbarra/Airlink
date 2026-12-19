@@ -90,13 +90,6 @@
 
       <!-- Right Action Controls -->
       <div class="flex items-center gap-2">
-        <button id="btn-edit-user" type="button" title="Edit student name"
-          class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-amt-800 bg-amt-50 hover:bg-amt-100 border border-amt-200 transition-colors">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-          </svg>
-          <span id="nav-user-name">Guest User</span>
-        </button>
         <button id="btn-reset-progress" type="button" title="Reset saved progress"
           class="p-2 rounded-lg text-slate-600 hover:text-amt-700 hover:bg-slate-100 transition-colors" aria-label="Reset progress">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -326,15 +319,6 @@
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white text-amt-800 font-semibold text-xs sm:text-sm shadow-sm hover:bg-amt-50 transition-colors">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <span>Attach .GLB / .GLTF</span>
-            <input id="glb-file-input" type="file" accept=".glb,.gltf" class="sr-only" />
-          </label>
           <button type="button" data-nav="dashboard" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-xs sm:text-sm transition-colors">
             &larr; Categories
           </button>

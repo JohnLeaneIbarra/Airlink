@@ -725,7 +725,7 @@ window.Cessna3DViewer = (function () {
     document.querySelectorAll('#model-switcher .model-switch-btn').forEach((btn) => {
       const active = btn.dataset.model === mode;
       btn.className = active
-        ? 'model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-400 text-amt-900 shadow-sm'
+        ? 'model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-sky-300 text-slate-950 shadow-sm'
         : 'model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/20';
     });
 

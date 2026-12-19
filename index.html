@@ -19,16 +19,16 @@
         extend: {
           colors: {
             amt: {
-              50: '#eef8ef',
-              100: '#d7f0d9',
-              200: '#b1e0b6',
-              300: '#7dca87',
-              400: '#49ae57',
-              500: '#2e8b3c',
-              600: '#20702c',
-              700: '#1a5a24',
-              800: '#16481e',
-              900: '#0f3615'
+              50: '#f1f5f9',
+              100: '#e2e8f0',
+              200: '#cbd5e1',
+              300: '#94a3b8',
+              400: '#64748b',
+              500: '#475569',
+              600: '#334155',
+              700: '#1e293b',
+              800: '#141b23',
+              900: '#0b1015'
             }
           },
           fontFamily: {
@@ -120,16 +120,16 @@
 
         <!-- Overall Progress Card -->
         <div class="bg-amt-900/75 backdrop-blur-md border border-white/35 rounded-2xl px-5 py-4 text-white min-w-[260px] sm:min-w-[300px] shadow-lg">
-          <div class="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-emerald-100 mb-2">
+          <div class="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-sky-200 mb-2">
             <span>Overall Mastery</span>
             <span id="overall-progress-label" class="text-white">0 / 0 PARTS</span>
           </div>
           <div class="w-full h-2.5 bg-black/40 rounded-full overflow-hidden">
-            <div id="overall-progress-bar" class="h-full bg-emerald-300 progress-shimmer rounded-full transition-all duration-500" style="width: 0%"></div>
+            <div id="overall-progress-bar" class="h-full bg-sky-300 progress-shimmer rounded-full transition-all duration-500" style="width: 0%"></div>
           </div>
           <div class="flex items-center justify-between mt-2.5 text-xs text-white font-medium">
             <span id="overall-percent-label">0% completed</span>
-            <button type="button" data-nav="quiz" class="font-bold text-emerald-200 underline underline-offset-2 hover:text-white">
+            <button type="button" data-nav="quiz" class="font-bold text-sky-200 underline underline-offset-2 hover:text-white">
               Take Evaluation &rarr;
             </button>
           </div>
@@ -148,7 +148,7 @@
             <!-- Bottom Caption -->
             <div class="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-auto">
               <p class="text-white text-xs sm:text-sm font-semibold max-w-md drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                Interactive <span class="font-extrabold text-emerald-200">3D Cessna 172 Skyhawk</span> with separate <span class="font-bold">Wing</span>, <span class="font-bold">Engine</span>, <span class="font-bold">Landing Gear</span>, and <span class="font-bold">Cockpit</span> models.
+                Interactive <span class="font-extrabold text-sky-200">3D Cessna 172 Skyhawk</span> with separate <span class="font-bold">Wing</span>, <span class="font-bold">Engine</span>, <span class="font-bold">Landing Gear</span>, and <span class="font-bold">Cockpit</span> models.
               </p>
             </div>
           </div>
@@ -199,33 +199,33 @@
 
       <!-- Quick Interactive Stats Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <div class="kpi-card rounded-2xl bg-amt-900/70 backdrop-blur-md border border-white/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
+        <div class="kpi-card rounded-2xl bg-amt-900/75 backdrop-blur-md border border-slate-400/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">Parts Identified</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-sky-200">Parts Identified</div>
             <div id="kpi-parts" class="text-xl font-extrabold text-white">0 / 62</div>
           </div>
-          <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-sm">ID</span>
+          <span class="w-9 h-9 rounded-xl bg-white/15 border border-sky-200/25 flex items-center justify-center text-sky-100 font-bold text-sm">ID</span>
         </div>
-        <div class="kpi-card rounded-2xl bg-amt-900/70 backdrop-blur-md border border-white/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
+        <div class="kpi-card rounded-2xl bg-amt-900/75 backdrop-blur-md border border-slate-400/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">Categories Done</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-sky-200">Categories Done</div>
             <div id="kpi-systems" class="text-xl font-extrabold text-white">0 / 3</div>
           </div>
-          <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-sm">&#10003;</span>
+          <span class="w-9 h-9 rounded-xl bg-white/15 border border-sky-200/25 flex items-center justify-center text-sky-100 font-bold text-sm">&#10003;</span>
         </div>
-        <div class="kpi-card rounded-2xl bg-amt-900/70 backdrop-blur-md border border-white/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
+        <div class="kpi-card rounded-2xl bg-amt-900/75 backdrop-blur-md border border-slate-400/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">Best Quiz Score</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-sky-200">Best Quiz Score</div>
             <div id="kpi-best-score" class="text-xl font-extrabold text-white">&mdash;</div>
           </div>
-          <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-sm">%</span>
+          <span class="w-9 h-9 rounded-xl bg-white/15 border border-sky-200/25 flex items-center justify-center text-sky-100 font-bold text-sm">%</span>
         </div>
-        <div class="kpi-card rounded-2xl bg-amt-900/70 backdrop-blur-md border border-white/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
+        <div class="kpi-card rounded-2xl bg-amt-900/75 backdrop-blur-md border border-slate-400/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">3D Challenge Found</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-sky-200">3D Challenge Found</div>
             <div id="kpi-3d-found" class="text-xl font-extrabold text-white">0</div>
           </div>
-          <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-xs">3D</span>
+          <span class="w-9 h-9 rounded-xl bg-white/15 border border-sky-200/25 flex items-center justify-center text-sky-100 font-bold text-xs">3D</span>
         </div>
       </div>
 
@@ -245,7 +245,7 @@
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
           <input id="category-search" type="search" placeholder="Search category or part..."
-            class="w-full pl-9 pr-3 py-2 rounded-xl bg-white text-sm text-slate-800 placeholder:text-slate-400 shadow-sm border border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-300" />
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-white text-sm text-slate-800 placeholder:text-slate-400 shadow-sm border border-transparent focus:outline-none focus:ring-2 focus:ring-sky-300" />
         </div>
       </div>
 
@@ -265,7 +265,7 @@
     <section id="view-explorer" class="view-panel hidden">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
         <div>
-          <p class="text-emerald-200 text-xs font-bold uppercase tracking-wider mb-1">Interactive Aircraft Model</p>
+          <p class="text-sky-200 text-xs font-bold uppercase tracking-wider mb-1">Interactive Aircraft Model</p>
           <h1 class="text-white text-2xl sm:text-3xl font-extrabold tracking-tight">Cessna 172 3D Explorer</h1>
           <p class="text-white/85 text-sm mt-1">
             Dedicated mount container for your 3D Cessna 172 model. Select a part from the inspector to preview its target hotspot.
@@ -283,9 +283,9 @@
         <div class="lg:col-span-8 bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col">
           <!-- Separate 3D Model / Assembly Switcher -->
           <div class="px-4 py-2.5 bg-amt-900 border-b border-amt-700 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">3D Assembly Model</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-200">3D Assembly Model</span>
             <div id="model-switcher" class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-model="whole" class="model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-400 text-amt-900 shadow-sm">
+              <button type="button" data-model="whole" class="model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-sky-300 text-slate-950 shadow-sm">
                 Cessna 172
               </button>
               <button type="button" data-model="wing" class="model-switch-btn px-3 py-1 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/20">
@@ -345,7 +345,7 @@
           <div class="px-4 py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <label class="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
               <span>Exploded View</span>
-              <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-28 sm:w-36 accent-[#20702c] cursor-pointer" />
+              <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-28 sm:w-36 accent-[#334155] cursor-pointer" />
               <span id="explode-value" class="font-mono text-[11px] text-amt-800 w-9">0%</span>
             </label>
             <div class="flex items-center gap-2">
@@ -466,7 +466,7 @@
     <section id="view-quiz" class="view-panel hidden">
       <div class="max-w-3xl mx-auto">
         <div class="mb-6">
-          <p class="text-emerald-200 text-xs font-bold uppercase tracking-wider mb-1">Assessment Module</p>
+          <p class="text-sky-200 text-xs font-bold uppercase tracking-wider mb-1">Assessment Module</p>
           <h1 class="text-white text-2xl sm:text-3xl font-extrabold tracking-tight">Quiz &amp; Study Evaluation</h1>
           <p class="text-white/85 text-sm mt-1">
             Evaluate AMT students&rsquo; Cessna 172 parts identification mastery with pre-test, post-test, or practice modes and export results to CSV.
@@ -670,7 +670,7 @@
       <!-- Modal Header -->
       <div class="px-6 py-4 bg-amt-700 text-white flex items-start justify-between gap-4">
         <div>
-          <p id="modal-category-ata" class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">ATA CHAPTER</p>
+          <p id="modal-category-ata" class="text-[11px] font-bold uppercase tracking-wider text-sky-200">ATA CHAPTER</p>
           <h2 id="modal-category-title" class="text-xl sm:text-2xl font-extrabold leading-tight">Category Name</h2>
           <p id="modal-category-subtitle" class="text-xs sm:text-sm text-white/85 mt-1"></p>
         </div>

@@ -17,6 +17,7 @@ import { createEngineModel, createLandingGearModel, createCockpitModel } from '.
 
 const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
 const ENGINE_MODEL_URL = './assets/models/engine_ni_dave.glb';
+const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear_ni_dave.glb';
 
 window.Cessna3DViewer = (function () {
   let state = {
@@ -59,6 +60,8 @@ window.Cessna3DViewer = (function () {
   let subModels = {}; // { engine, gear, cockpit }
   let engineGlbLoaded = false;
   let engineGlbLoading = false;
+  let gearGlbLoaded = false;
+  let gearGlbLoading = false;
 
   // Animated lights & H-O-4 engine references
   let navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, landingLightMeshes = [];
@@ -502,7 +505,7 @@ window.Cessna3DViewer = (function () {
     const labels = {
       whole: 'CESSNA_WHOLE_BODY.GLB',
       engine: 'ENGINE_NI_DAVE.GLB (H-O-4)',
-      gear: 'LANDING GEAR & BRAKES (3D)',
+      gear: 'LANDING_GEAR_NI_DAVE.GLB',
       cockpit: 'COCKPIT & FLIGHT DECK (3D)'
     };
     if (els.hudModel) els.hudModel.textContent = labels[mode];
@@ -510,6 +513,13 @@ window.Cessna3DViewer = (function () {
     // Lazy-load the real 60 MB SolidWorks H-O-4 engine GLB the first time Engine tab is clicked
     if (mode === 'engine' && !engineGlbLoaded && !engineGlbLoading) {
       loadEngineGlb(ENGINE_MODEL_URL);
+      if (state.onModelChange) state.onModelChange(mode);
+      return;
+    }
+
+    // Lazy-load the real 2.94 MB SolidWorks Landing Gear GLB the first time Landing Gear tab is clicked
+    if (mode === 'gear' && !gearGlbLoaded && !gearGlbLoading) {
+      loadLandingGearGlb(LANDING_GEAR_MODEL_URL);
       if (state.onModelChange) state.onModelChange(mode);
       return;
     }
@@ -546,6 +556,159 @@ window.Cessna3DViewer = (function () {
     if (n.includes('alternator')) return 'el-alternator';
     if (n.includes('body')) return 'pp-cylinders';
     return null;
+  }
+
+  function mapGearNodeToPartId(name) {
+    if (!name) return null;
+    const n = name.toLowerCase();
+    if (n.includes('shock absorber 1')) return 'lg-nose-strut';
+    if (n.includes('shock absorber 3')) return 'lg-shimmy-damper';
+    if (n.includes('shock absorber 2')) return 'hy-lines';
+    if (n.includes('front wheel connection')) return 'lg-main-spring';
+    if (n.includes('rim')) return 'hy-disc';
+    if (n.includes('wheel')) return 'lg-wheels-tires';
+    return null;
+  }
+
+  function loadLandingGearGlb(url) {
+    gearGlbLoading = true;
+    showLoading(true, 'Loading landing_gear_ni_dave.glb...', 5);
+
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        if (subModels.gear && subModels.gear.root) {
+          scene.remove(subModels.gear.root);
+        }
+
+        const raw = gltf.scene;
+        raw.updateMatrixWorld(true);
+        const rawBox = new THREE.Box3().setFromObject(raw);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const rawCenter = rawBox.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        const scale = 4.8 / maxDim;
+
+        const root = new THREE.Group();
+        root.name = 'LandingGearNiDaveRoot';
+        raw.scale.setScalar(scale);
+        raw.position.set(
+          -rawCenter.x * scale,
+          -rawBox.min.y * scale,
+          -rawCenter.z * scale
+        );
+        root.add(raw);
+        scene.add(root);
+        root.updateMatrixWorld(true);
+
+        const normBox = new THREE.Box3().setFromObject(root);
+        const normCenter = normBox.getCenter(new THREE.Vector3());
+
+        const clickables = [];
+        const explodeItems = [];
+        const hotspotMap = new Map();
+
+        // Custom clean explode offsets per named SolidWorks node
+        const explodeOffsetMap = {
+          'shock absorber 1': new THREE.Vector3(0, 0.9, 0),
+          'shock absorber 3': new THREE.Vector3(0, 0.45, 0),
+          'shock absorber 2': new THREE.Vector3(0, 0.1, 0),
+          'front wheel connection': new THREE.Vector3(0, -0.15, 0.35),
+          'rim': new THREE.Vector3(-0.75, -0.15, 0),
+          'wheel': new THREE.Vector3(0.75, -0.15, 0)
+        };
+
+        raw.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) obj.material.envMapIntensity = 1.15;
+
+            let partId = null;
+            let matchedKey = null;
+            let cur = obj;
+            while (cur && cur !== raw) {
+              const lower = (cur.name || '').toLowerCase();
+              const mapped = mapGearNodeToPartId(cur.name);
+              if (mapped) {
+                partId = mapped;
+                matchedKey = Object.keys(explodeOffsetMap).find((k) => lower.includes(k)) || null;
+                break;
+              }
+              cur = cur.parent;
+            }
+
+            if (partId) {
+              obj.userData.partId = partId;
+              clickables.push(obj);
+
+              const mBox = new THREE.Box3().setFromObject(obj);
+              const mCenter = mBox.getCenter(new THREE.Vector3());
+              if (!hotspotMap.has(partId)) {
+                hotspotMap.set(partId, { partId, pos: mCenter.clone() });
+              }
+
+              const worldOffset = (matchedKey && explodeOffsetMap[matchedKey])
+                ? explodeOffsetMap[matchedKey].clone()
+                : mCenter.clone().sub(normCenter).normalize().multiplyScalar(0.6);
+
+              explodeItems.push({
+                obj,
+                base: obj.position.clone(),
+                offset: worldOffset.multiplyScalar(1 / scale)
+              });
+            }
+          }
+        });
+
+        subModels.gear = {
+          root,
+          clickables,
+          hotspots: Array.from(hotspotMap.values()),
+          defaultCamera: {
+            pos: new THREE.Vector3(normCenter.x - 4.8, normCenter.y + 1.6, normCenter.z + 5.2),
+            target: normCenter.clone()
+          },
+          update() {},
+          setExplode(e) {
+            explodeItems.forEach(({ obj, base, offset }) => {
+              obj.position.copy(base).addScaledVector(offset, e);
+            });
+          }
+        };
+
+        root.visible = state.activeModel === 'gear';
+        gearGlbLoaded = true;
+        gearGlbLoading = false;
+        showLoading(false);
+
+        if (state.activeModel === 'gear') {
+          const cam = subModels.gear.defaultCamera;
+          animateCamera(cam.pos, cam.target, true);
+          buildHotspots();
+          if (els.fileStatus) {
+            els.fileStatus.textContent = `Loaded landing_gear_ni_dave.glb (${clickables.length} interactive meshes)`;
+            els.fileStatus.classList.remove('hidden');
+          }
+        }
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          showLoading(true, `Loading landing_gear_ni_dave.glb... ${pct}%`, pct);
+        } else {
+          const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
+          showLoading(true, `Loading landing_gear_ni_dave.glb... (${mb} MB)`, 60);
+        }
+      },
+      (err) => {
+        gearGlbLoading = false;
+        console.error('[Cessna3DViewer] Failed to load landing_gear_ni_dave.glb:', err);
+        showLoading(false);
+        buildHotspots();
+      }
+    );
   }
 
   function loadEngineGlb(url) {

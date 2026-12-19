@@ -52,6 +52,9 @@ window.Cessna3DViewer = (function () {
   let gridHelper = null;
   let beaconMesh = null;
   let beaconRing = null;
+  let pointerArrowGroup = null;
+  let activeTrackedMesh = null;
+  let activeFallbackWorldPos = null;
 
   // Groups for procedural missing parts & internal cutaway assemblies
   let externalDetailsGroup = null;
@@ -192,7 +195,7 @@ window.Cessna3DViewer = (function () {
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
 
-    // Active part 3D beacon marker
+    // Active part 3D beacon marker + glowing floating pointer arrow
     beaconMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 20, 20),
       new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
@@ -201,16 +204,34 @@ window.Cessna3DViewer = (function () {
     scene.add(beaconMesh);
 
     beaconRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.18, 0.27, 32),
+      new THREE.RingGeometry(0.22, 0.34, 32),
       new THREE.MeshBasicMaterial({
         color: 0xfbbf24,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85
+        opacity: 0.9
       })
     );
     beaconRing.visible = false;
     scene.add(beaconRing);
+
+    // 3D Pointer Arrow pointing straight at the selected part
+    pointerArrowGroup = new THREE.Group();
+    pointerArrowGroup.visible = false;
+    const arrowMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.4,
+      roughness: 0.25,
+      metalness: 0.3
+    });
+    const arrowCone = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.38, 16), arrowMat);
+    arrowCone.rotation.x = Math.PI; // tip points straight down
+    arrowCone.position.y = 0.22;
+    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 12), arrowMat);
+    arrowShaft.position.y = 0.68;
+    pointerArrowGroup.add(arrowCone, arrowShaft);
+    scene.add(pointerArrowGroup);
 
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -286,7 +307,7 @@ window.Cessna3DViewer = (function () {
       if (hits.length > 0) {
         const picked = resolvePickedPart(hits[0].object);
         if (picked) {
-          handlePartClick(picked.part.id);
+          handlePartClick(picked.part.id, hits[0].object);
         }
       }
     });
@@ -317,12 +338,12 @@ window.Cessna3DViewer = (function () {
     return null;
   }
 
-  function handlePartClick(partId) {
+  function handlePartClick(partId, clickedMesh = null) {
     if (state.challengeActive && state.onChallengeAnswer) {
       state.onChallengeAnswer(partId);
       return;
     }
-    focusPart(partId);
+    focusPart(partId, clickedMesh);
     if (state.onSelectPart) state.onSelectPart(partId);
   }
 
@@ -500,6 +521,9 @@ window.Cessna3DViewer = (function () {
 
     if (beaconMesh) beaconMesh.visible = false;
     if (beaconRing) beaconRing.visible = false;
+    if (pointerArrowGroup) pointerArrowGroup.visible = false;
+    activeTrackedMesh = null;
+    activeFallbackWorldPos = null;
     clearHighlight();
 
     const labels = {
@@ -1399,8 +1423,15 @@ window.Cessna3DViewer = (function () {
         wrapper.appendChild(pin);
         if (isSelected) {
           const label = document.createElement('div');
-          label.className = 'mt-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-400/70 text-white text-[11px] font-bold whitespace-nowrap shadow-lg -translate-x-1/2 left-1/2 relative';
-          label.textContent = part.name;
+          label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
+          label.innerHTML = `
+            <div class="px-3 py-1.5 rounded-lg bg-slate-950/95 border border-amber-400 text-white text-[11px] font-bold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+              <span>${part.name}</span>
+              <span class="text-[9px] font-mono px-1 py-0.5 rounded bg-amber-400/20 text-amber-300">${category.ata}</span>
+            </div>
+            <div class="w-0.5 h-4 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></div>
+          `;
           wrapper.appendChild(label);
         }
         els.hotspotLayer.appendChild(wrapper);
@@ -1451,9 +1482,15 @@ window.Cessna3DViewer = (function () {
 
       if (isSelected) {
         const label = document.createElement('div');
-        label.className =
-          'mt-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-400/70 text-white text-[11px] font-bold whitespace-nowrap shadow-lg -translate-x-1/2 left-1/2 relative';
-        label.textContent = part.name;
+        label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
+        label.innerHTML = `
+          <div class="px-3 py-1.5 rounded-lg bg-slate-950/95 border border-amber-400 text-white text-[11px] font-bold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+            <span>${part.name}</span>
+            <span class="text-[9px] font-mono px-1 py-0.5 rounded bg-amber-400/20 text-amber-300">${category.ata}</span>
+          </div>
+          <div class="w-0.5 h-4 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></div>
+        `;
         wrapper.appendChild(label);
       }
 
@@ -1539,7 +1576,15 @@ window.Cessna3DViewer = (function () {
     buildHotspots();
   }
 
-  function focusPart(partId) {
+  function getActiveMarkerWorldPos() {
+    if (activeTrackedMesh) {
+      const box = new THREE.Box3().setFromObject(activeTrackedMesh);
+      if (!box.isEmpty()) return box.getCenter(new THREE.Vector3());
+    }
+    return activeFallbackWorldPos ? activeFallbackWorldPos.clone() : null;
+  }
+
+  function focusPart(partId, clickedMesh = null) {
     state.activePartId = partId;
     const found = findPartById(partId);
     if (!found) return;
@@ -1547,7 +1592,50 @@ window.Cessna3DViewer = (function () {
     const { part } = found;
     if (els.hudPart) els.hudPart.textContent = part.meshId.toUpperCase();
 
-    // Auto-enable X-ray when selecting internal cutaway or H-O-4 engine components
+    clearHighlight();
+    activeTrackedMesh = null;
+    activeFallbackWorldPos = null;
+
+    // Standalone sub-assembly models (Engine, Landing Gear, Cockpit)
+    if (state.activeModel !== 'whole' && subModels[state.activeModel]) {
+      const sm = subModels[state.activeModel];
+      let targetMesh = clickedMesh;
+      if (!targetMesh && sm.clickables) {
+        targetMesh = sm.clickables.find((m) => m.userData && m.userData.partId === partId) || null;
+      }
+
+      let worldPos = null;
+      if (targetMesh) {
+        activeTrackedMesh = targetMesh;
+        highlightObject(targetMesh);
+        const box = new THREE.Box3().setFromObject(targetMesh);
+        if (!box.isEmpty()) worldPos = box.getCenter(new THREE.Vector3());
+      }
+      if (!worldPos) {
+        const hs = (sm.hotspots || []).find((h) => h.partId === partId);
+        worldPos = hs ? hs.pos.clone() : sm.defaultCamera.target.clone();
+      }
+
+      activeFallbackWorldPos = worldPos.clone();
+      if (beaconMesh && beaconRing && pointerArrowGroup) {
+        beaconMesh.position.copy(worldPos);
+        beaconMesh.visible = true;
+        beaconRing.position.copy(worldPos);
+        beaconRing.visible = true;
+        pointerArrowGroup.position.set(worldPos.x, worldPos.y + 0.35, worldPos.z);
+        pointerArrowGroup.visible = true;
+      }
+
+      const camDir = camera.position.clone().sub(controls.target).normalize();
+      if (camDir.lengthSq() < 0.01) camDir.set(-0.6, 0.4, 0.7).normalize();
+      const goalPos = worldPos.clone().addScaledVector(camDir, 4.2);
+      goalPos.y = Math.max(0.65, goalPos.y);
+      animateCamera(goalPos, worldPos);
+      buildHotspots();
+      return;
+    }
+
+    // Whole Cessna 172 mode
     const internalIds = ['af-firewall', 'pp-cylinders', 'el-battery', 'fl-wing-tank', 'in-attitude', 'cb-seat-rails', 'hy-master-cyl'];
     if ((internalIds.includes(part.id) || part.id.startsWith('ei-')) && !state.xrayMode) {
       setXrayMode(true);
@@ -1555,16 +1643,23 @@ window.Cessna3DViewer = (function () {
 
     if (modelBounds && part.pos3d) {
       const worldPos = pos3dToWorld(part.pos3d);
-      if (beaconMesh && beaconRing) {
+      activeFallbackWorldPos = worldPos.clone();
+
+      if (clickedMesh && clickedMesh.userData && clickedMesh.userData.partId === part.id) {
+        activeTrackedMesh = clickedMesh;
+        highlightObject(clickedMesh);
+      } else if (part.nodeName && part.nodeName !== 'cessna 172-1' && modelNodes[part.nodeName]) {
+        activeTrackedMesh = modelNodes[part.nodeName];
+        highlightObject(modelNodes[part.nodeName]);
+      }
+
+      if (beaconMesh && beaconRing && pointerArrowGroup) {
         beaconMesh.position.copy(worldPos);
         beaconMesh.visible = true;
         beaconRing.position.copy(worldPos);
         beaconRing.visible = true;
-      }
-
-      clearHighlight();
-      if (part.nodeName && part.nodeName !== 'cessna 172-1' && modelNodes[part.nodeName]) {
-        highlightObject(modelNodes[part.nodeName]);
+        pointerArrowGroup.position.set(worldPos.x, worldPos.y + 0.35, worldPos.z);
+        pointerArrowGroup.visible = true;
       }
 
       const offsetByPreset = {
@@ -1661,11 +1756,21 @@ window.Cessna3DViewer = (function () {
       if (strobeRightMesh) strobeRightMesh.visible = strobeOn;
     }
 
+    // Keep beacon dot, pulsing ring, and bobbing 3D pointer arrow locked onto the active clicked part
     if (beaconRing && beaconRing.visible && camera) {
+      const livePos = getActiveMarkerWorldPos();
+      if (livePos) {
+        beaconMesh.position.copy(livePos);
+        beaconRing.position.copy(livePos);
+        if (pointerArrowGroup) {
+          pointerArrowGroup.position.set(livePos.x, livePos.y + 0.25 + 0.14 * Math.sin(t * 5.0), livePos.z);
+          pointerArrowGroup.rotation.y += dt * 1.8;
+        }
+      }
       beaconRing.lookAt(camera.position);
-      const s = 1 + 0.35 * Math.sin(t * 5);
+      const s = 1 + 0.4 * Math.sin(t * 5.2);
       beaconRing.scale.set(s, s, 1);
-      beaconRing.material.opacity = 0.55 + 0.35 * Math.sin(t * 5);
+      beaconRing.material.opacity = 0.55 + 0.35 * Math.sin(t * 5.2);
     }
 
     if (camAnim && camera && controls) {

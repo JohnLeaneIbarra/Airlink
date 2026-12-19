@@ -1,6 +1,6 @@
 /**
  * Cessna3DViewer — Interactive Three.js 3D Viewer for Cessna 172 Skyhawk
- * Loads `assets/models/cessna_whole_body.glb` and enriches it with:
+ * Loads `assets/models/cessna172.glb` and enriches it with:
  *  - Procedural missing external parts (pitot tube, fuel vent, static port,
  *    nav/strobe/landing/beacon lights, COM/NAV & ELT antennas, exhaust pipes, tie-down ring)
  *  - Procedural internal cutaway assemblies (Lycoming engine & cylinders, firewall,
@@ -15,7 +15,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './sub-models.js';
 
-const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
+const DEFAULT_MODEL_URL = './assets/models/cessna172.glb';
 const WING_MODEL_URL = './assets/models/wing_ni_dave.glb';
 const ENGINE_MODEL_URL = './assets/models/engine_ni_dave.glb';
 const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear_ni_dave.glb';
@@ -82,6 +82,7 @@ window.Cessna3DViewer = (function () {
 
   // Original positions for Exploded View
   const basePositions = new Map();
+  let wholeExplodeItems = []; // Array<{ node, base, offset }>
   const bodyOriginalMaterials = new Map();
 
   // Camera smooth lerp state
@@ -832,10 +833,10 @@ window.Cessna3DViewer = (function () {
     state.xrayMode = !!enabled;
     setToggleStyle(els.toggleXray, state.xrayMode, `X-Ray: ${state.xrayMode ? 'ON' : 'OFF'}`);
 
-    // Make outer airframe translucent so internal engine, battery, fuel tanks, and brake lines pop
-    const bodyNode = modelNodes['cessna 172-1'];
-    if (bodyNode) {
-      bodyNode.traverse((obj) => {
+    // Make outer airframe translucent so internal engine, battery, fuel tanks, and interior pop
+    const xrayTarget = modelNodes['cessna 172-1'] || modelNodes['Cessna_Exterior'];
+    if (xrayTarget) {
+      xrayTarget.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((mat) => {
@@ -1766,17 +1767,73 @@ window.Cessna3DViewer = (function () {
     );
   }
 
-  function applyWholePlaneExplode(e) {
-    const applyOffset = (node, dx, dy, dz) => {
-      if (!node || !basePositions.has(node)) return;
-      const b = basePositions.get(node);
-      node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
+  function mapCessna172NodeToPartId(name) {
+    if (!name) return null;
+    const exact = {
+      'Cessna_Exterior_Body_MAT_0': 'af-cabin-frame',
+      'Cessna_Exterior_Glass_MAT_0': 'cb-windshield',
+      'Cessna_Exterior_Body_MAT_0.001': 'pr-blades',
+      'Cessna_Exterior_Body_MAT_0.002': 'wg-leading-edge',
+      'Cessna_Exterior_Body_MAT_0.003': 'wg-strut',
+      'Cessna_Exterior_Body_MAT_0.004': 'wg-leading-edge',
+      'Cessna_Exterior_Body_MAT_0.005': 'wg-strut',
+      'Cessna_Exterior_Body_MAT_0.006': 'af-cabin-frame',
+      'Cessna_Exterior_Body_MAT_0.007': 'af-tailcone',
+      'Cessna_Exterior_Body_MAT_0.008': 'em-rudder',
+      'Cessna_Exterior_Body_MAT_0.009': 'lt-nav-strobe',
+      'Cessna_Exterior_Body_MAT_0.010': 'em-hstab',
+      'Cessna_Exterior_Body_MAT_0.011': 'em-hstab',
+      'Cessna_Exterior_Body_MAT_0.012': 'em-elevator',
+      'Cessna_Exterior_Body_MAT_0.013': 'em-elevator',
+      'Cessna_Exterior_Body_MAT_0.014': 'wg-aileron',
+      'Cessna_Exterior_Body_MAT_0.015': 'wg-aileron',
+      'Cessna_Exterior_Body_MAT_0.016': 'wg-flap',
+      'Cessna_Exterior_Body_MAT_0.017': 'wg-flap',
+      'Cessna_Exterior_Body_MAT_0.018': 'af-tailcone',
+      'Cessna_Exterior_Body_MAT_0.019': 'lg-nose-strut',
+      'Cessna_Exterior_Body_MAT_0.020': 'lg-main-spring',
+      'Cessna_Exterior_Body_MAT_0.021': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0.022': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0.023': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0.024': 'pr-spinner',
+      'Cessna_Exterior_Body_MAT_0.025': 'lt-nav-strobe',
+      'Cessna_Exterior_Body_MAT_0.026': 'lt-nav-strobe'
     };
+    if (exact[name]) return exact[name];
+    // Strip trailing duplicate suffix from Sketchfab mesh nodes (e.g. *_Body_MAT_0)
+    for (const key of Object.keys(exact)) {
+      if (name.startsWith(key + '_') || name.startsWith(key + '.')) return exact[key];
+    }
+    const n = name.toLowerCase();
+    if (n.includes('seatbelt')) return 'cb-seatbelts';
+    if (n.includes('seat')) return 'cb-seat-rails';
+    if (n.includes('steering')) return 'in-attitude';
+    if (n.includes('meter')) return 'in-asi';
+    if (n.includes('display')) return 'in-transponder';
+    if (n.includes('switch') || n.includes('button')) return 'el-master-switch';
+    if (n.includes('paddle')) return 'em-rudder';
+    if (n.includes('glasspart')) return 'cb-windshield';
+    if (n.includes('interior')) return 'af-cabin-frame';
+    return null;
+  }
 
-    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 3.0);
-    applyOffset(modelNodes['wheel 1-3'], 0, -1.5, 1.35);
-    applyOffset(modelNodes['wheel 2-1'], 2.4, -1.5, -0.3);
-    applyOffset(modelNodes['wheel 2-2'], -2.4, -1.5, -0.3);
+  function applyWholePlaneExplode(e) {
+    if (wholeExplodeItems.length > 0) {
+      for (let i = 0; i < wholeExplodeItems.length; i++) {
+        const { node, base, offset } = wholeExplodeItems[i];
+        node.position.copy(base).addScaledVector(offset, e);
+      }
+    } else {
+      const applyOffset = (node, dx, dy, dz) => {
+        if (!node || !basePositions.has(node)) return;
+        const b = basePositions.get(node);
+        node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
+      };
+      applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 3.0);
+      applyOffset(modelNodes['wheel 1-3'], 0, -1.5, 1.35);
+      applyOffset(modelNodes['wheel 2-1'], 2.4, -1.5, -0.3);
+      applyOffset(modelNodes['wheel 2-2'], -2.4, -1.5, -0.3);
+    }
 
     if (internalPartsGroup) {
       internalPartsGroup.visible = state.xrayMode || e > 0.05;
@@ -1829,6 +1886,7 @@ window.Cessna3DViewer = (function () {
         clearHighlight();
         modelNodes = {};
         basePositions.clear();
+        wholeExplodeItems = [];
         bodyOriginalMaterials.clear();
         clickableProcedural = [];
         landingLightMeshes = [];
@@ -1857,7 +1915,12 @@ window.Cessna3DViewer = (function () {
           if (obj.isMesh) {
             obj.castShadow = true;
             obj.receiveShadow = true;
-            if (obj.material) obj.material.envMapIntensity = 1.15;
+            if (obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => { m.envMapIntensity = 1.15; });
+            }
+            const pid = mapCessna172NodeToPartId(obj.name);
+            if (pid) obj.userData.partId = pid;
           }
         });
 
@@ -1868,18 +1931,60 @@ window.Cessna3DViewer = (function () {
         modelBounds = new THREE.Box3().setFromObject(modelRoot);
         modelBounds.getSize(modelSize);
 
-        if (modelNodes['Propeller-1']) {
+        // Propeller spin pivot (supports both cessna172.glb blades+spinner and legacy cessna_whole_body.glb)
+        if (modelNodes['Cessna_Exterior_Body_MAT_0.001']) {
+          setupPropellerSpin(
+            modelNodes['Cessna_Exterior_Body_MAT_0.001'],
+            modelNodes['Cessna_Exterior_Body_MAT_0.024'] ? [modelNodes['Cessna_Exterior_Body_MAT_0.024']] : []
+          );
+        } else if (modelNodes['Propeller-1']) {
           setupPropellerSpin(modelNodes['Propeller-1']);
         }
 
-        // Save base positions for Exploded View
-        ['wheel 1-3', 'wheel 2-1', 'wheel 2-2'].forEach((name) => {
-          if (modelNodes[name]) basePositions.set(modelNodes[name], modelNodes[name].position.clone());
-        });
-        if (propSpinPivot) {
-          basePositions.set(propSpinPivot, propSpinPivot.position.clone());
-        } else if (modelNodes['Propeller-1']) {
-          basePositions.set(modelNodes['Propeller-1'], modelNodes['Propeller-1'].position.clone());
+        // Save world-space Exploded View offsets for cessna172.glb sub-assemblies
+        if (modelNodes['Cessna_Exterior']) {
+          const explodeMap = [
+            [propSpinPivot, 0, 0, 2.8],
+            [modelNodes['Cessna_Exterior_Glass_MAT_0'], 0, 1.35, 0.45],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.002'], 2.4, 0.85, 0],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.003'], 1.65, -0.55, 0.15],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.004'], -2.4, 0.85, 0],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.005'], -1.65, -0.55, 0.15],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.007'], 0, 0.2, -1.6],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.008'], 0, 1.4, -2.5],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.009'], 0, 2.2, -2.5],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.010'], 1.3, 0.2, -2.0],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.011'], -1.3, 0.2, -2.0],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.012'], -1.3, 0.2, -2.9],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.013'], 1.3, 0.2, -2.9],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.014'], 2.8, 0.65, -1.2],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.015'], -2.8, 0.65, -1.2],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.016'], 1.45, 0.55, -1.25],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.017'], -1.45, 0.55, -1.25],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.018'], 0, 0.75, -1.4],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.019'], 0, -0.95, 0.9],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.020'], 0, -1.0, -0.15],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.021'], 0, -1.65, 1.15],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.022'], 1.3, -1.65, -0.25],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.023'], -1.3, -1.65, -0.25],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.025'], 3.25, 0.85, 0],
+            [modelNodes['Cessna_Exterior_Body_MAT_0.026'], -3.25, 0.85, 0]
+          ];
+          explodeMap.forEach(([node, dx, dy, dz]) => {
+            if (!node) return;
+            const offset = computeLocalOffset(node, new THREE.Vector3(dx, dy, dz));
+            wholeExplodeItems.push({ node, base: node.position.clone(), offset });
+          });
+        } else {
+          // Legacy cessna_whole_body.glb base positions for Exploded View
+          ['wheel 1-3', 'wheel 2-1', 'wheel 2-2'].forEach((name) => {
+            if (modelNodes[name]) basePositions.set(modelNodes[name], modelNodes[name].position.clone());
+          });
+          if (propSpinPivot) {
+            basePositions.set(propSpinPivot, propSpinPivot.position.clone());
+          } else if (modelNodes['Propeller-1']) {
+            basePositions.set(modelNodes['Propeller-1'], modelNodes['Propeller-1'].position.clone());
+          }
         }
 
         // Add missing realistic external & internal procedural Cessna 172 parts
@@ -2251,7 +2356,7 @@ window.Cessna3DViewer = (function () {
     eng.add(tag(muffler, 'ei-exhaust-muffler'));
   }
 
-  function setupPropellerSpin(propNode) {
+  function setupPropellerSpin(propNode, extraNodes = []) {
     propellerNode = propNode;
     const parent = propNode.parent;
     if (!parent) return;
@@ -2265,6 +2370,9 @@ window.Cessna3DViewer = (function () {
     propSpinPivot.position.copy(propCenterLocal);
     parent.add(propSpinPivot);
     propSpinPivot.attach(propNode);
+    extraNodes.forEach((n) => {
+      if (n && n !== propNode) propSpinPivot.attach(n);
+    });
   }
 
   function showLoading(show, text = '', pct = 0) {
@@ -2572,6 +2680,20 @@ window.Cessna3DViewer = (function () {
       } else if (part.nodeName && part.nodeName !== 'cessna 172-1' && modelNodes[part.nodeName]) {
         activeTrackedMesh = modelNodes[part.nodeName];
         highlightObject(modelNodes[part.nodeName]);
+      } else if (modelRoot) {
+        let matched = null;
+        modelRoot.traverse((obj) => {
+          if (!matched && obj.isMesh && obj.userData && obj.userData.partId === part.id) {
+            matched = obj;
+          }
+        });
+        if (matched) {
+          activeTrackedMesh = matched;
+          highlightObject(matched);
+          const mBox = new THREE.Box3().setFromObject(matched);
+          if (!mBox.isEmpty()) mBox.getCenter(worldPos);
+          activeFallbackWorldPos = worldPos.clone();
+        }
       }
 
       if (beaconMesh && beaconRing && pointerArrowGroup) {

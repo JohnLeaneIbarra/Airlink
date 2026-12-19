@@ -1,0 +1,1239 @@
+/**
+ * Cessna3DViewer — Interactive Three.js 3D Viewer for Cessna 172 Skyhawk
+ * Loads `assets/models/cessna_whole_body.glb` and enriches it with:
+ *  - Procedural missing external parts (pitot tube, fuel vent, static port,
+ *    nav/strobe/landing/beacon lights, COM/NAV & ELT antennas, exhaust pipes, tie-down ring)
+ *  - Procedural internal cutaway assemblies (Lycoming engine & cylinders, firewall,
+ *    24V battery, integral wing fuel tanks, instrument panel, hydraulic brake lines)
+ *  - Interactive X-Ray / Cutaway mode, Exploded View slider, Lighting animations,
+ *    Auto-Rotate, Propeller Spin, Camera Presets, Raycast Picking & 3D Challenge mode.
+ */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
+
+window.Cessna3DViewer = (function () {
+  let state = {
+    preset: 'iso',
+    hotspotsVisible: true,
+    showAllPins: false,
+    gridVisible: true,
+    propSpinning: true,
+    autoRotate: false,
+    xrayMode: false,
+    lightsOn: true,
+    explodeAmount: 0, // 0..1
+    activePartId: null,
+    selectedCategoryFilter: 'all',
+    challengeActive: false,
+    challengeTargetId: null,
+    onSelectPart: null,
+    onChallengeAnswer: null,
+    modelLoaded: false,
+    isLoading: false
+  };
+
+  let scene, camera, renderer, controls, pmrem;
+  let modelRoot = null;
+  let modelBounds = null;
+  let modelSize = new THREE.Vector3();
+  let modelNodes = {};
+  let propellerNode = null;
+  let propSpinPivot = null;
+  let gridHelper = null;
+  let beaconMesh = null;
+  let beaconRing = null;
+
+  // Groups for procedural missing parts & internal cutaway assemblies
+  let externalDetailsGroup = null;
+  let internalPartsGroup = null;
+  let clickableProcedural = []; // Mesh[] with userData.partId
+
+  // Animated lights & H-O-4 engine references
+  let navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, landingLightMeshes = [];
+  let tailBeaconLight, landingSpotLight;
+  let engineCrankshaft = null;
+  let engineCamshaft = null;
+  let enginePistons = []; // Array<{ mesh, side, phase }>
+
+  // Original positions for Exploded View
+  const basePositions = new Map();
+  const bodyOriginalMaterials = new Map();
+
+  // Camera smooth lerp state
+  let camAnim = null;
+
+  // Raycaster & hover tooltip
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let pointerDownPos = { x: 0, y: 0 };
+
+  let hotspotItems = [];
+  const originalEmissives = new Map();
+  let highlightedObj = null;
+
+  const els = {};
+
+  function init(options = {}) {
+    state.onSelectPart = typeof options.onSelectPart === 'function' ? options.onSelectPart : null;
+    state.onChallengeAnswer = typeof options.onChallengeAnswer === 'function' ? options.onChallengeAnswer : null;
+
+    els.stage = document.getElementById('cessna-3d-stage');
+    els.hotspotLayer = document.getElementById('hotspot-layer');
+    els.tooltip = document.getElementById('viewer-hover-tooltip');
+    els.loadingOverlay = document.getElementById('model-loading-overlay');
+    els.loadingText = document.getElementById('model-loading-text');
+    els.loadingBar = document.getElementById('model-loading-bar');
+    els.hudModel = document.getElementById('hud-model-name');
+    els.hudPreset = document.getElementById('hud-camera-preset');
+    els.hudPart = document.getElementById('hud-active-part');
+    els.fileStatus = document.getElementById('glb-file-status');
+    els.toggleHotspots = document.getElementById('toggle-hotspots');
+    els.toggleAllPins = document.getElementById('toggle-all-pins');
+    els.toggleGrid = document.getElementById('toggle-wireframe');
+    els.toggleProp = document.getElementById('toggle-prop');
+    els.toggleXray = document.getElementById('toggle-xray');
+    els.toggleLights = document.getElementById('toggle-lights');
+    els.toggleAutoRotate = document.getElementById('toggle-autorotate');
+    els.explodeSlider = document.getElementById('explode-slider');
+    els.explodeLabel = document.getElementById('explode-value');
+    els.resetCam = document.getElementById('btn-reset-cam');
+    els.fileInput = document.getElementById('glb-file-input');
+
+    if (!els.stage) return;
+
+    setupThree();
+    bindControls();
+    loadModel(DEFAULT_MODEL_URL, 'cessna_whole_body.glb');
+    animate();
+  }
+
+  function setupThree() {
+    scene = new THREE.Scene();
+
+    const width = els.stage.clientWidth || 800;
+    const height = els.stage.clientHeight || 520;
+
+    camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 220);
+    camera.position.set(-8.5, 4.2, 8.8);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    renderer.domElement.className = 'w-full h-full block outline-none cursor-grab active:cursor-grabbing';
+    els.stage.insertBefore(renderer.domElement, els.stage.firstChild);
+
+    pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const hemi = new THREE.HemisphereLight(0xf0fdf4, 0x1e3a29, 0.95);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(10, 16, 12);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 45;
+    const d = 9;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x86efac, 0.95);
+    rimLight.position.set(-10, 6, -12);
+    scene.add(rimLight);
+
+    // Hangar / Blueprint floor grid at y = 0
+    gridHelper = new THREE.GridHelper(22, 22, 0x4ade80, 0x1f5c39);
+    gridHelper.position.y = 0;
+    gridHelper.material.opacity = 0.45;
+    gridHelper.material.transparent = true;
+    scene.add(gridHelper);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.CircleGeometry(11, 48),
+      new THREE.ShadowMaterial({ opacity: 0.35 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.001;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    // Active part 3D beacon marker
+    beaconMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    );
+    beaconMesh.visible = false;
+    scene.add(beaconMesh);
+
+    beaconRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.27, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      })
+    );
+    beaconRing.visible = false;
+    scene.add(beaconRing);
+
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.6;
+    controls.maxDistance = 26;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.autoRotate = state.autoRotate;
+    controls.autoRotateSpeed = 1.2;
+    controls.target.set(0, 1.0, 0);
+    controls.update();
+
+    controls.addEventListener('start', () => {
+      camAnim = null;
+    });
+
+    // Double-click resets camera smoothly
+    renderer.domElement.addEventListener('dblclick', () => applyPreset('iso'));
+
+    // Hover tooltip & raycast picking
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!modelRoot || !els.tooltip) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const targets = state.xrayMode
+        ? [...clickableProcedural]
+        : [...clickableProcedural, modelRoot];
+      const hits = raycaster.intersectObjects(targets, true);
+
+      if (hits.length > 0) {
+        const picked = resolvePickedPart(hits[0].object);
+        if (picked && !state.challengeActive) {
+          renderer.domElement.style.cursor = 'pointer';
+          els.tooltip.textContent = `${picked.part.name} • ${picked.category.ata}`;
+          els.tooltip.style.left = `${e.clientX - rect.left + 12}px`;
+          els.tooltip.style.top = `${e.clientY - rect.top - 10}px`;
+          els.tooltip.classList.remove('hidden');
+          return;
+        }
+      }
+      renderer.domElement.style.cursor = 'grab';
+      els.tooltip.classList.add('hidden');
+    });
+
+    renderer.domElement.addEventListener('pointerleave', () => {
+      if (els.tooltip) els.tooltip.classList.add('hidden');
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6 || !modelRoot) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const targets = state.xrayMode
+        ? [...clickableProcedural, modelRoot]
+        : [...clickableProcedural, modelRoot];
+      const hits = raycaster.intersectObjects(targets, true);
+      if (hits.length > 0) {
+        const picked = resolvePickedPart(hits[0].object);
+        if (picked) {
+          handlePartClick(picked.part.id);
+        }
+      }
+    });
+
+    const ro = new ResizeObserver(() => handleResize());
+    ro.observe(els.stage);
+    window.addEventListener('resize', handleResize);
+  }
+
+  function resolvePickedPart(obj) {
+    let cur = obj;
+    while (cur) {
+      if (cur.userData && cur.userData.partId) {
+        return findPartById(cur.userData.partId);
+      }
+      if (cur.name && ['Propeller-1', 'wheel 1-3', 'wheel 2-1', 'wheel 2-2', 'cessna 172-1'].includes(cur.name)) {
+        const map = {
+          'Propeller-1': 'pr-spinner',
+          'wheel 1-3': 'lg-nose-strut',
+          'wheel 2-1': 'lg-wheels-tires',
+          'wheel 2-2': 'hy-caliper',
+          'cessna 172-1': 'af-cabin-frame'
+        };
+        return findPartById(map[cur.name]);
+      }
+      cur = cur.parent;
+    }
+    return null;
+  }
+
+  function handlePartClick(partId) {
+    if (state.challengeActive && state.onChallengeAnswer) {
+      state.onChallengeAnswer(partId);
+      return;
+    }
+    focusPart(partId);
+    if (state.onSelectPart) state.onSelectPart(partId);
+  }
+
+  function handleResize() {
+    if (!els.stage || !renderer || !camera) return;
+    const width = els.stage.clientWidth;
+    const height = els.stage.clientHeight;
+    if (width < 10 || height < 10) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height);
+  }
+
+  function setToggleStyle(btn, on, label) {
+    if (!btn) return;
+    btn.textContent = label;
+    btn.className = on
+      ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors'
+      : 'px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors';
+  }
+
+  function bindControls() {
+    document.querySelectorAll('#camera-presets .preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    if (els.toggleHotspots) {
+      els.toggleHotspots.addEventListener('click', () => {
+        state.hotspotsVisible = !state.hotspotsVisible;
+        setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);
+        if (els.hotspotLayer) els.hotspotLayer.classList.toggle('hidden', !state.hotspotsVisible);
+      });
+    }
+
+    if (els.toggleAllPins) {
+      els.toggleAllPins.addEventListener('click', () => {
+        state.showAllPins = !state.showAllPins;
+        setToggleStyle(els.toggleAllPins, state.showAllPins, state.showAllPins ? 'All 48 Pins' : 'Key Pins');
+        buildHotspots();
+      });
+    }
+
+    if (els.toggleGrid) {
+      els.toggleGrid.addEventListener('click', () => {
+        state.gridVisible = !state.gridVisible;
+        setToggleStyle(els.toggleGrid, state.gridVisible, `Grid: ${state.gridVisible ? 'ON' : 'OFF'}`);
+        if (gridHelper) gridHelper.visible = state.gridVisible;
+        if (els.stage) {
+          els.stage.classList.toggle('blueprint-grid', state.gridVisible);
+          els.stage.classList.toggle('bg-slate-950', !state.gridVisible);
+        }
+      });
+    }
+
+    if (els.toggleProp) {
+      els.toggleProp.addEventListener('click', () => {
+        state.propSpinning = !state.propSpinning;
+        setToggleStyle(els.toggleProp, state.propSpinning, `Prop: ${state.propSpinning ? 'ON' : 'OFF'}`);
+      });
+    }
+
+    if (els.toggleXray) {
+      els.toggleXray.addEventListener('click', () => {
+        setXrayMode(!state.xrayMode);
+      });
+    }
+
+    if (els.toggleLights) {
+      els.toggleLights.addEventListener('click', () => {
+        state.lightsOn = !state.lightsOn;
+        setToggleStyle(els.toggleLights, state.lightsOn, `Lights: ${state.lightsOn ? 'ON' : 'OFF'}`);
+        updateLightsVisibility();
+      });
+    }
+
+    if (els.toggleAutoRotate) {
+      els.toggleAutoRotate.addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        if (controls) controls.autoRotate = state.autoRotate;
+        setToggleStyle(els.toggleAutoRotate, state.autoRotate, `Spin: ${state.autoRotate ? 'ON' : 'OFF'}`);
+      });
+    }
+
+    if (els.explodeSlider) {
+      els.explodeSlider.addEventListener('input', (e) => {
+        setExplodeAmount(Number(e.target.value) / 100);
+      });
+    }
+
+    if (els.resetCam) {
+      els.resetCam.addEventListener('click', () => {
+        setExplodeAmount(0);
+        if (els.explodeSlider) els.explodeSlider.value = '0';
+        applyPreset('iso');
+      });
+    }
+
+    if (els.fileInput) {
+      els.fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        loadModel(URL.createObjectURL(file), file.name);
+      });
+    }
+  }
+
+  function setXrayMode(enabled) {
+    state.xrayMode = !!enabled;
+    setToggleStyle(els.toggleXray, state.xrayMode, `X-Ray: ${state.xrayMode ? 'ON' : 'OFF'}`);
+
+    // Make outer airframe translucent so internal engine, battery, fuel tanks, and brake lines pop
+    const bodyNode = modelNodes['cessna 172-1'];
+    if (bodyNode) {
+      bodyNode.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((mat) => {
+          if (!bodyOriginalMaterials.has(mat)) {
+            bodyOriginalMaterials.set(mat, {
+              transparent: mat.transparent,
+              opacity: mat.opacity,
+              depthWrite: mat.depthWrite
+            });
+          }
+          if (state.xrayMode) {
+            mat.transparent = true;
+            mat.opacity = 0.22;
+            mat.depthWrite = false;
+          } else {
+            const orig = bodyOriginalMaterials.get(mat);
+            mat.transparent = orig.transparent;
+            mat.opacity = orig.opacity;
+            mat.depthWrite = orig.depthWrite;
+          }
+          mat.needsUpdate = true;
+        });
+      });
+    }
+
+    if (internalPartsGroup) {
+      internalPartsGroup.visible = state.xrayMode || state.explodeAmount > 0.05;
+    }
+  }
+
+  function setExplodeAmount(amount) {
+    state.explodeAmount = Math.max(0, Math.min(1, amount));
+    if (els.explodeLabel) {
+      els.explodeLabel.textContent = `${Math.round(state.explodeAmount * 100)}%`;
+    }
+
+    const e = state.explodeAmount;
+    const applyOffset = (node, dx, dy, dz) => {
+      if (!node || !basePositions.has(node)) return;
+      const b = basePositions.get(node);
+      node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
+    };
+
+    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 1.55);
+    applyOffset(modelNodes['wheel 1-3'], 0, -0.75, 0.7);
+    applyOffset(modelNodes['wheel 2-1'], 1.15, -0.75, -0.15);
+    applyOffset(modelNodes['wheel 2-2'], -1.15, -0.75, -0.15);
+
+    if (internalPartsGroup) {
+      internalPartsGroup.visible = state.xrayMode || e > 0.05;
+      internalPartsGroup.position.set(0, e * 1.1, 0);
+    }
+    if (externalDetailsGroup) {
+      externalDetailsGroup.position.set(0, e * 0.25, 0);
+    }
+  }
+
+  function updateLightsVisibility() {
+    const on = state.lightsOn;
+    [navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, ...landingLightMeshes].forEach((m) => {
+      if (m) m.visible = on;
+    });
+    if (tailBeaconLight) tailBeaconLight.intensity = on ? 1.8 : 0;
+    if (landingSpotLight) landingSpotLight.intensity = on ? 2.5 : 0;
+  }
+
+  function loadModel(url, displayName = 'cessna_whole_body.glb') {
+    if (state.isLoading) return;
+    state.isLoading = true;
+    showLoading(true, `Loading ${displayName}...`, 5);
+
+    const loader = new GLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        if (modelRoot) {
+          scene.remove(modelRoot);
+          modelRoot = null;
+        }
+        clearHighlight();
+        modelNodes = {};
+        basePositions.clear();
+        bodyOriginalMaterials.clear();
+        clickableProcedural = [];
+        landingLightMeshes = [];
+        propellerNode = null;
+        propSpinPivot = null;
+        originalEmissives.clear();
+
+        const raw = gltf.scene;
+        const rawBox = new THREE.Box3().setFromObject(raw);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const rawCenter = rawBox.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        const scale = 10 / maxDim;
+
+        modelRoot = new THREE.Group();
+        modelRoot.name = 'Cessna172Root';
+
+        raw.scale.setScalar(scale);
+        raw.position.set(
+          -rawCenter.x * scale,
+          -rawBox.min.y * scale,
+          -rawCenter.z * scale
+        );
+
+        raw.traverse((obj) => {
+          if (obj.name) modelNodes[obj.name] = obj;
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) obj.material.envMapIntensity = 1.15;
+          }
+        });
+
+        modelRoot.add(raw);
+        scene.add(modelRoot);
+
+        modelRoot.updateMatrixWorld(true);
+        modelBounds = new THREE.Box3().setFromObject(modelRoot);
+        modelBounds.getSize(modelSize);
+
+        if (modelNodes['Propeller-1']) {
+          setupPropellerSpin(modelNodes['Propeller-1']);
+        }
+
+        // Save base positions for Exploded View
+        ['wheel 1-3', 'wheel 2-1', 'wheel 2-2'].forEach((name) => {
+          if (modelNodes[name]) basePositions.set(modelNodes[name], modelNodes[name].position.clone());
+        });
+        if (propSpinPivot) {
+          basePositions.set(propSpinPivot, propSpinPivot.position.clone());
+        } else if (modelNodes['Propeller-1']) {
+          basePositions.set(modelNodes['Propeller-1'], modelNodes['Propeller-1'].position.clone());
+        }
+
+        // Add missing realistic external & internal procedural Cessna 172 parts
+        buildProceduralMissingParts();
+
+        state.modelLoaded = true;
+        state.isLoading = false;
+
+        if (els.hudModel) els.hudModel.textContent = displayName.toUpperCase();
+        if (els.fileStatus) {
+          els.fileStatus.textContent = `3D model + 18 procedural detail parts active`;
+          els.fileStatus.classList.remove('hidden');
+        }
+
+        buildHotspots();
+        applyPreset(state.preset || 'iso', true);
+        showLoading(false);
+
+        if (state.activePartId) focusPart(state.activePartId);
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          showLoading(true, `Loading ${displayName}... ${pct}%`, pct);
+        } else {
+          const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
+          showLoading(true, `Loading ${displayName}... (${mb} MB)`, 60);
+        }
+      },
+      (err) => {
+        state.isLoading = false;
+        console.error('[Cessna3DViewer] Failed to load GLB:', err);
+        showLoading(true, 'Could not load 3D model file. Try opening via a local server or attaching a .GLB.', 0);
+      }
+    );
+  }
+
+  /**
+   * Builds missing external Cessna 172 details + internal cutaway assemblies
+   * so students can click, inspect, light up, X-ray, and explode the aircraft.
+   */
+  function buildProceduralMissingParts() {
+    externalDetailsGroup = new THREE.Group();
+    externalDetailsGroup.name = 'ExternalMissingParts';
+    internalPartsGroup = new THREE.Group();
+    internalPartsGroup.name = 'InternalCutawayParts';
+    internalPartsGroup.visible = state.xrayMode;
+
+    const addPartMesh = (group, mesh, partId, pos3d) => {
+      mesh.position.copy(pos3dToWorld(pos3d));
+      mesh.userData.partId = partId;
+      mesh.castShadow = true;
+      group.add(mesh);
+      clickableProcedural.push(mesh);
+      return mesh;
+    };
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.45 });
+    const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.8, roughness: 0.5 });
+
+    // --- 1. Heated Pitot Tube (under left wing) ---
+    const pitotGroup = new THREE.Group();
+    const pitotMast = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.08), metalMat);
+    const pitotBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 12), metalMat);
+    pitotBoom.rotation.x = Math.PI / 2;
+    pitotBoom.position.set(0, -0.075, 0.12);
+    pitotGroup.add(pitotMast, pitotBoom);
+    addPartMesh(externalDetailsGroup, pitotGroup, 'lt-pitot', [-0.24, 0.62, 0.64]);
+    pitotGroup.traverse((c) => { if (c.isMesh) { c.userData.partId = 'lt-pitot'; clickableProcedural.push(c); } });
+
+    // --- 2. Fuel Vent Tube (under left inboard wing) ---
+    const ventTube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 10), metalMat);
+    ventTube.rotation.x = 0.25;
+    addPartMesh(externalDetailsGroup, ventTube, 'fl-vent', [-0.19, 0.62, 0.62]);
+
+    // --- 3. Static Air Port (left forward fuselage) ---
+    const staticPort = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 16), metalMat);
+    staticPort.rotation.z = Math.PI / 2;
+    addPartMesh(externalDetailsGroup, staticPort, 'lt-static-port', [-0.068, 0.50, 0.74]);
+
+    // --- 4. Wingtip Navigation & Strobe Lights ---
+    navRedMesh = addPartMesh(
+      externalDetailsGroup,
+      new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.2 })
+      ),
+      'lt-nav-strobe',
+      [-0.495, 0.71, 0.62]
+    );
+    navGreenMesh = addPartMesh(
+      externalDetailsGroup,
+      new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 2.2 })
+      ),
+      'lt-nav-strobe',
+      [0.495, 0.71, 0.62]
+    );
+    strobeLeftMesh = addPartMesh(
+      externalDetailsGroup,
+      new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      ),
+      'lt-nav-strobe',
+      [-0.498, 0.71, 0.58]
+    );
+    strobeRightMesh = addPartMesh(
+      externalDetailsGroup,
+      new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      ),
+      'lt-nav-strobe',
+      [0.498, 0.71, 0.58]
+    );
+
+    // --- 5. Landing & Taxi Lights (left wing leading edge) ---
+    const lMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 2.6 });
+    landingLightMeshes.push(
+      addPartMesh(externalDetailsGroup, new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 16), lMat), 'lt-landing', [-0.255, 0.68, 0.695]),
+      addPartMesh(externalDetailsGroup, new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 16), lMat), 'lt-landing', [-0.285, 0.68, 0.695])
+    );
+    landingLightMeshes.forEach((m) => (m.rotation.x = Math.PI / 2));
+
+    landingSpotLight = new THREE.PointLight(0xfef08a, 2.5, 4);
+    landingSpotLight.position.copy(pos3dToWorld([-0.27, 0.68, 0.74]));
+    externalDetailsGroup.add(landingSpotLight);
+
+    // --- 6. Tail Anti-Collision Red Rotating Beacon ---
+    tailBeaconMesh = addPartMesh(
+      externalDetailsGroup,
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.065, 0.14, 16),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xef4444, emissiveIntensity: 2.4 })
+      ),
+      'em-vstab',
+      [0.0, 0.99, 0.14]
+    );
+    tailBeaconLight = new THREE.PointLight(0xef4444, 1.8, 3.2);
+    tailBeaconLight.position.copy(pos3dToWorld([0.0, 1.03, 0.14]));
+    externalDetailsGroup.add(tailBeaconLight);
+
+    // --- 7. COM/NAV Whip Antennas & ELT Antenna ---
+    const ant1 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.015, 0.62, 8), darkMetalMat);
+    ant1.rotation.x = -0.35;
+    addPartMesh(externalDetailsGroup, ant1, 'in-transponder', [-0.015, 0.85, 0.56]);
+
+    const ant2 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.015, 0.54, 8), darkMetalMat);
+    ant2.rotation.x = -0.35;
+    addPartMesh(externalDetailsGroup, ant2, 'in-transponder', [0.025, 0.84, 0.46]);
+
+    const eltAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.36, 8), darkMetalMat);
+    eltAnt.rotation.x = -0.45;
+    addPartMesh(externalDetailsGroup, eltAnt, 'af-tailcone', [0.0, 0.64, 0.31]);
+
+    // --- 8. Dual Exhaust Pipes (under cowling chin) ---
+    const exL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 10), exhaustMat);
+    exL.rotation.x = 0.5;
+    addPartMesh(externalDetailsGroup, exL, 'pp-exhaust', [-0.025, 0.33, 0.86]);
+    const exR = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 10), exhaustMat);
+    exR.rotation.x = 0.5;
+    addPartMesh(externalDetailsGroup, exR, 'pp-exhaust', [0.025, 0.33, 0.86]);
+
+    // --- 9. Tail Tie-Down Ring ---
+    const tieDown = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 10, 20), metalMat);
+    addPartMesh(externalDetailsGroup, tieDown, 'em-rudder', [0.0, 0.38, 0.14]);
+
+    // ================= INTERNAL CUTAWAY ASSEMBLIES (visible in X-Ray / Explode) =================
+    buildDetailedHO4Engine(addPartMesh);
+
+    // Stainless Steel Firewall
+    const fwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2, side: THREE.DoubleSide });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 0.05), fwMat), 'af-firewall', [0.0, 0.49, 0.775]);
+
+    // 24V Main Aircraft Battery
+    const batMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.4 });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.34), batMat), 'el-battery', [0.045, 0.48, 0.75]);
+
+    // Integral Wing Fuel Tanks (Left & Right glowing cyan-blue Avgas tanks)
+    const fuelMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.82
+    });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.78), fuelMat), 'fl-wing-tank', [-0.21, 0.69, 0.62]);
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.78), fuelMat), 'fl-wing-tank', [0.21, 0.69, 0.62]);
+
+    // Instrument Panel & Avionics Block
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.45 });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.32, 0.18), panelMat), 'in-attitude', [0.0, 0.54, 0.68]);
+
+    // Dual Cabin Seats & Rails
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x581c87, emissiveIntensity: 0.3 });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.18, 0.62), seatMat), 'cb-seat-rails', [0.0, 0.38, 0.58]);
+
+    // Brake Master Cylinders
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x881337, emissiveIntensity: 0.4 });
+    addPartMesh(internalPartsGroup, new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.18), brakeMat), 'hy-master-cyl', [0.0, 0.36, 0.73]);
+
+    modelRoot.add(externalDetailsGroup);
+    modelRoot.add(internalPartsGroup);
+    updateLightsVisibility();
+  }
+
+  /**
+   * Builds a detailed, animated Horizontally Opposed 4-Cylinder (H-O-4) cutaway engine
+   * matching the user's SolidWorks assembly breakdown: crankshaft, camshaft, 4 finned
+   * cylinders, moving pistons & rods, valves, push rods, rocker arms & springs,
+   * dual magnetos + ignition cables, fuel pump, fuel control valve, gearcover & muffler.
+   */
+  function buildDetailedHO4Engine(addPartMesh) {
+    enginePistons = [];
+    const engCenter = pos3dToWorld([0.0, 0.47, 0.86]);
+    const eng = new THREE.Group();
+    eng.name = 'HO4EngineAssembly';
+    eng.position.copy(engCenter);
+    internalPartsGroup.add(eng);
+
+    const tag = (obj, partId) => {
+      obj.userData.partId = partId;
+      obj.traverse((c) => {
+        if (c.isMesh) {
+          c.userData.partId = partId;
+          c.castShadow = true;
+          clickableProcedural.push(c);
+        }
+      });
+      return obj;
+    };
+
+    const castMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.45 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+    const cylMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.35, transparent: true, opacity: 0.65 });
+    const pistonMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.35 });
+    const rockerMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.6, roughness: 0.35 });
+    const magMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1e3a8a, emissiveIntensity: 0.3, metalness: 0.5, roughness: 0.4 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.6 });
+    const fuelPumpMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, metalness: 0.5, roughness: 0.35 });
+    const mufflerMat = new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.8, roughness: 0.5 });
+
+    // 1. Crankshaft (rotates along Z axis with Propeller)
+    engineCrankshaft = new THREE.Group();
+    const crankShaftBar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.92, 16), steelMat);
+    crankShaftBar.rotation.x = Math.PI / 2;
+    engineCrankshaft.add(crankShaftBar);
+    [-0.22, -0.07, 0.07, 0.22].forEach((zOff, i) => {
+      const lobe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.045), steelMat);
+      lobe.position.set(i % 2 === 0 ? 0.04 : -0.04, 0, zOff);
+      engineCrankshaft.add(lobe);
+    });
+    eng.add(tag(engineCrankshaft, 'ei-crankshaft'));
+
+    // 2. Camshaft (sits above crankshaft, rotates at 0.5x speed)
+    engineCamshaft = new THREE.Group();
+    engineCamshaft.position.set(0, 0.14, 0);
+    const camBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.78, 12), steelMat);
+    camBar.rotation.x = Math.PI / 2;
+    engineCamshaft.add(camBar);
+    [-0.22, -0.07, 0.07, 0.22].forEach((zOff, i) => {
+      const camLobe = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.068, 0.032), steelMat);
+      camLobe.rotation.z = (i * Math.PI) / 2;
+      camLobe.position.set(0, 0, zOff);
+      engineCamshaft.add(camLobe);
+    });
+    eng.add(tag(engineCamshaft, 'ei-camshaft'));
+
+    // 3. Four Opposed Finned Cylinders + Pistons + Connecting Rods + Push Rods + Rocker Arms + Valves
+    const cylConfigs = [
+      { side: -1, z: 0.18, phase: 0 },
+      { side: 1, z: 0.12, phase: Math.PI },
+      { side: -1, z: -0.14, phase: Math.PI },
+      { side: 1, z: -0.20, phase: 0 }
+    ];
+
+    cylConfigs.forEach(({ side, z, phase }) => {
+      // Finned cylinder barrel
+      const cylGroup = new THREE.Group();
+      cylGroup.position.set(side * 0.28, 0, z);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.34, 18), cylMat);
+      barrel.rotation.z = Math.PI / 2;
+      cylGroup.add(barrel);
+      for (let f = -3; f <= 3; f++) {
+        const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.142, 0.012, 18), cylMat);
+        fin.rotation.z = Math.PI / 2;
+        fin.position.x = f * 0.04;
+        cylGroup.add(fin);
+      }
+      eng.add(tag(cylGroup, 'ei-cylinder'));
+
+      // Moving Piston Head & Connecting Rod
+      const pistonGroup = new THREE.Group();
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.11, 16), pistonMat);
+      head.rotation.z = Math.PI / 2;
+      pistonGroup.add(head);
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.032, 0.028), steelMat);
+      rod.position.x = -side * 0.12;
+      pistonGroup.add(rod);
+      pistonGroup.position.set(side * 0.26, 0, z);
+      eng.add(tag(pistonGroup, 'ei-piston-head'));
+      enginePistons.push({ mesh: pistonGroup, side, phase });
+
+      // Intake & Exhaust Valve pair at cylinder head
+      const valveGroup = new THREE.Group();
+      valveGroup.position.set(side * 0.45, 0.04, z);
+      [-0.035, 0.035].forEach((vz) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.10, 8), steelMat);
+        stem.rotation.z = Math.PI / 2;
+        stem.position.z = vz;
+        valveGroup.add(stem);
+      });
+      eng.add(tag(valveGroup, 'ei-valves'));
+
+      // Push rods + shroud tubes connecting camshaft side to rocker cover
+      const prGroup = new THREE.Group();
+      prGroup.position.set(side * 0.24, 0.13, z);
+      [-0.032, 0.032].forEach((pz) => {
+        const pr = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.36, 8), steelMat);
+        pr.rotation.z = Math.PI / 2;
+        pr.position.z = pz;
+        prGroup.add(pr);
+      });
+      eng.add(tag(prGroup, 'ei-pushrods'));
+
+      // Rocker arm & valve spring housing
+      const rocker = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.075, 0.13), rockerMat);
+      rocker.position.set(side * 0.48, 0.09, z);
+      eng.add(tag(rocker, 'ei-rocker-arm'));
+    });
+
+    // 4. Accessory Gearcase Cover (rear of engine facing firewall)
+    const gearCover = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.08), castMat);
+    gearCover.position.set(0, 0.02, -0.40);
+    eng.add(tag(gearCover, 'ei-gear-cover'));
+
+    // 5. Dual Magnetos + Ignition Cables (cable_magneto / cable_magneto2)
+    [-0.14, 0.14].forEach((mx) => {
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.14), magMat);
+      mag.position.set(mx, 0.12, -0.47);
+      eng.add(tag(mag, 'ei-magneto'));
+
+      // Shielded ignition lead running forward over cylinders
+      const leadCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(mx, 0.15, -0.44),
+        new THREE.Vector3(mx * 1.6, 0.19, -0.20),
+        new THREE.Vector3(mx * 2.5, 0.13, 0.14)
+      ]);
+      const cable = new THREE.Mesh(new THREE.TubeGeometry(leadCurve, 16, 0.012, 8, false), cableMat);
+      eng.add(tag(cable, 'ei-ignition-cables'));
+    });
+
+    // 6. Fuel Pump & Fuel Control Valve
+    const fuelPump = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.14, 14), fuelPumpMat);
+    fuelPump.position.set(-0.14, -0.17, -0.34);
+    eng.add(tag(fuelPump, 'ei-fuel-pump'));
+
+    const fcv = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.14), fuelPumpMat);
+    fcv.position.set(0.12, -0.18, -0.24);
+    eng.add(tag(fcv, 'ei-fuel-control'));
+
+    // 7. Exhaust Manifold & Muffler (underneath engine)
+    const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.44, 14), mufflerMat);
+    muffler.rotation.z = Math.PI / 2;
+    muffler.position.set(0, -0.27, -0.06);
+    eng.add(tag(muffler, 'ei-exhaust-muffler'));
+  }
+
+  function setupPropellerSpin(propNode) {
+    propellerNode = propNode;
+    const parent = propNode.parent;
+    if (!parent) return;
+
+    const propBox = new THREE.Box3().setFromObject(propNode);
+    const propCenterWorld = propBox.getCenter(new THREE.Vector3());
+    const propCenterLocal = parent.worldToLocal(propCenterWorld.clone());
+
+    propSpinPivot = new THREE.Group();
+    propSpinPivot.name = 'PropellerSpinPivot';
+    propSpinPivot.position.copy(propCenterLocal);
+    parent.add(propSpinPivot);
+    propSpinPivot.attach(propNode);
+  }
+
+  function showLoading(show, text = '', pct = 0) {
+    if (!els.loadingOverlay) return;
+    els.loadingOverlay.classList.toggle('hidden', !show);
+    if (els.loadingText && text) els.loadingText.textContent = text;
+    if (els.loadingBar) els.loadingBar.style.width = `${pct}%`;
+  }
+
+  function pos3dToWorld(pos3d) {
+    if (!modelBounds || !pos3d) return new THREE.Vector3(0, 1, 0);
+    const [fx, fy, fz] = pos3d;
+    return new THREE.Vector3(
+      fx * modelSize.x,
+      modelBounds.min.y + fy * modelSize.y,
+      modelBounds.min.z + fz * modelSize.z
+    );
+  }
+
+  function buildHotspots() {
+    if (!els.hotspotLayer) return;
+    els.hotspotLayer.innerHTML = '';
+    hotspotItems = [];
+
+    const categories = window.CESSNA_DATA || [];
+    const entries = [];
+    categories.forEach((cat) => {
+      if (state.selectedCategoryFilter !== 'all' && cat.id !== state.selectedCategoryFilter) return;
+      cat.parts.forEach((part) => entries.push({ category: cat, part }));
+    });
+
+    const toShow =
+      state.showAllPins || state.selectedCategoryFilter !== 'all' || state.challengeActive
+        ? entries
+        : entries.filter((e, idx) => idx % 4 === 0 || e.part.id === state.activePartId);
+
+    toShow.forEach(({ category, part }) => {
+      const isSelected = !state.challengeActive && part.id === state.activePartId;
+      const worldPos = pos3dToWorld(part.pos3d || [0, 0.5, 0.5]);
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 will-change-transform';
+      wrapper.style.zIndex = isSelected ? '30' : '15';
+
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.title = state.challengeActive ? 'Click to identify this part' : `${part.name} (${category.ata})`;
+      pin.setAttribute('aria-label', state.challengeActive ? 'Select hotspot' : `Select ${part.name}`);
+      pin.className = [
+        'pointer-events-auto rounded-full border-2 transition-transform cursor-pointer focus:outline-none block',
+        isSelected
+          ? 'w-5 h-5 bg-amber-400 border-white scale-110 shadow-[0_0_16px_rgba(251,191,36,0.9)]'
+          : state.challengeActive
+          ? 'w-4 h-4 bg-sky-400 border-slate-950 hotspot-pin hover:scale-125'
+          : 'w-3.5 h-3.5 bg-emerald-400 border-emerald-950 hotspot-pin hover:scale-125'
+      ].join(' ');
+
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handlePartClick(part.id);
+      });
+
+      wrapper.appendChild(pin);
+
+      if (isSelected) {
+        const label = document.createElement('div');
+        label.className =
+          'mt-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-amber-400/70 text-white text-[11px] font-bold whitespace-nowrap shadow-lg -translate-x-1/2 left-1/2 relative';
+        label.textContent = part.name;
+        wrapper.appendChild(label);
+      }
+
+      els.hotspotLayer.appendChild(wrapper);
+      hotspotItems.push({ part, category, el: wrapper, worldPos });
+    });
+  }
+
+  function updateHotspotPositions() {
+    if (!state.hotspotsVisible || !camera || !els.stage || hotspotItems.length === 0) return;
+    const width = els.stage.clientWidth;
+    const height = els.stage.clientHeight;
+    const projected = new THREE.Vector3();
+
+    for (let i = 0; i < hotspotItems.length; i++) {
+      const item = hotspotItems[i];
+      projected.copy(item.worldPos).project(camera);
+      if (projected.z > 1 || projected.z < -1) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      item.el.style.display = 'block';
+      item.el.style.left = `${(projected.x * 0.5 + 0.5) * width}px`;
+      item.el.style.top = `${(-projected.y * 0.5 + 0.5) * height}px`;
+    }
+  }
+
+  function applyPreset(preset, instant = false) {
+    state.preset = preset;
+    if (els.hudPreset) els.hudPreset.textContent = preset.toUpperCase();
+
+    document.querySelectorAll('#camera-presets .preset-btn').forEach((btn) => {
+      const active = btn.dataset.preset === preset;
+      btn.className = active
+        ? 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white'
+        : 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200';
+    });
+
+    const cy = modelBounds ? modelBounds.min.y + modelSize.y * 0.45 : 1.0;
+    const presets = {
+      iso: { pos: new THREE.Vector3(-8.2, 4.0, 8.2), target: new THREE.Vector3(0, cy, 0.2) },
+      front: { pos: new THREE.Vector3(0, 2.0, 11.2), target: new THREE.Vector3(0, cy, 0.4) },
+      top: { pos: new THREE.Vector3(0, 14.5, 0.2), target: new THREE.Vector3(0, cy, 0) },
+      side: { pos: new THREE.Vector3(-12.2, 2.2, 0.2), target: new THREE.Vector3(0, cy, 0.1) },
+      cockpit: { pos: new THREE.Vector3(-2.6, 2.35, 3.0), target: new THREE.Vector3(0, cy + 0.25, 1.35) },
+      engine: { pos: new THREE.Vector3(-3.4, 2.0, 5.8), target: new THREE.Vector3(0, cy, 2.9) }
+    };
+
+    const goal = presets[preset] || presets.iso;
+    animateCamera(goal.pos, goal.target, instant);
+  }
+
+  function animateCamera(goalPos, goalTarget, instant = false) {
+    if (!camera || !controls) return;
+    if (instant) {
+      camera.position.copy(goalPos);
+      controls.target.copy(goalTarget);
+      controls.update();
+      camAnim = null;
+      return;
+    }
+    camAnim = {
+      startPos: camera.position.clone(),
+      startTarget: controls.target.clone(),
+      endPos: goalPos.clone(),
+      endTarget: goalTarget.clone(),
+      progress: 0
+    };
+  }
+
+  function setCategoryFilter(categoryId) {
+    state.selectedCategoryFilter = categoryId || 'all';
+    buildHotspots();
+  }
+
+  function setChallengeMode(active, targetPartId = null) {
+    state.challengeActive = !!active;
+    state.challengeTargetId = targetPartId;
+    if (active) {
+      state.selectedCategoryFilter = 'all';
+      applyPreset('iso');
+    }
+    buildHotspots();
+  }
+
+  function focusPart(partId) {
+    state.activePartId = partId;
+    const found = findPartById(partId);
+    if (!found) return;
+
+    const { part } = found;
+    if (els.hudPart) els.hudPart.textContent = part.meshId.toUpperCase();
+
+    // Auto-enable X-ray when selecting internal cutaway or H-O-4 engine components
+    const internalIds = ['af-firewall', 'pp-cylinders', 'el-battery', 'fl-wing-tank', 'in-attitude', 'cb-seat-rails', 'hy-master-cyl'];
+    if ((internalIds.includes(part.id) || part.id.startsWith('ei-')) && !state.xrayMode) {
+      setXrayMode(true);
+    }
+
+    if (modelBounds && part.pos3d) {
+      const worldPos = pos3dToWorld(part.pos3d);
+      if (beaconMesh && beaconRing) {
+        beaconMesh.position.copy(worldPos);
+        beaconMesh.visible = true;
+        beaconRing.position.copy(worldPos);
+        beaconRing.visible = true;
+      }
+
+      clearHighlight();
+      if (part.nodeName && part.nodeName !== 'cessna 172-1' && modelNodes[part.nodeName]) {
+        highlightObject(modelNodes[part.nodeName]);
+      }
+
+      const offsetByPreset = {
+        front: new THREE.Vector3(0, 0.9, 4.4),
+        top: new THREE.Vector3(-0.8, 5.2, 1.4),
+        side: new THREE.Vector3(-5.0, 0.9, 0.6),
+        cockpit: new THREE.Vector3(-2.4, 1.2, 2.2),
+        engine: new THREE.Vector3(-2.6, 0.9, 3.0),
+        iso: new THREE.Vector3(-3.6, 1.8, 3.4)
+      };
+      const offset = offsetByPreset[part.preset] || offsetByPreset.iso;
+      const goalPos = worldPos.clone().add(offset);
+      goalPos.y = Math.max(0.55, goalPos.y);
+      animateCamera(goalPos, worldPos);
+    }
+
+    buildHotspots();
+  }
+
+  function highlightObject(node) {
+    highlightedObj = node;
+    node.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((mat) => {
+        if (mat.emissive && !originalEmissives.has(mat)) {
+          originalEmissives.set(mat, {
+            color: mat.emissive.clone(),
+            intensity: mat.emissiveIntensity ?? 1
+          });
+          mat.emissive.setHex(0x451a03);
+          mat.emissiveIntensity = 0.85;
+        }
+      });
+    });
+  }
+
+  function clearHighlight() {
+    if (!highlightedObj) return;
+    originalEmissives.forEach((orig, mat) => {
+      if (mat.emissive) {
+        mat.emissive.copy(orig.color);
+        mat.emissiveIntensity = orig.intensity;
+      }
+    });
+    originalEmissives.clear();
+    highlightedObj = null;
+  }
+
+  function findPartById(partId) {
+    const categories = window.CESSNA_DATA || [];
+    for (const category of categories) {
+      const part = category.parts.find((p) => p.id === partId);
+      if (part) return { category, part };
+    }
+    return null;
+  }
+
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    if (propSpinPivot && state.propSpinning) {
+      propSpinPivot.rotation.z += dt * 10.5;
+    }
+
+    // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons
+    if (state.propSpinning && (state.xrayMode || state.explodeAmount > 0.05)) {
+      if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 6.0;
+      if (engineCamshaft) engineCamshaft.rotation.z += dt * 3.0;
+      for (let i = 0; i < enginePistons.length; i++) {
+        const p = enginePistons[i];
+        p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * 6.0 + p.phase));
+      }
+    }
+
+    // Animated aviation lighting (tail rotating beacon + wingtip double-flash strobes)
+    if (state.lightsOn) {
+      const beaconPulse = 0.4 + 0.6 * Math.max(0, Math.sin(t * 4.5));
+      if (tailBeaconMesh && tailBeaconMesh.material) tailBeaconMesh.material.emissiveIntensity = 0.6 + 3.2 * beaconPulse;
+      if (tailBeaconLight) tailBeaconLight.intensity = 2.6 * beaconPulse;
+
+      const strobePhase = t % 1.4;
+      const strobeOn = (strobePhase < 0.06) || (strobePhase > 0.14 && strobePhase < 0.20);
+      if (strobeLeftMesh) strobeLeftMesh.visible = strobeOn;
+      if (strobeRightMesh) strobeRightMesh.visible = strobeOn;
+    }
+
+    if (beaconRing && beaconRing.visible && camera) {
+      beaconRing.lookAt(camera.position);
+      const s = 1 + 0.35 * Math.sin(t * 5);
+      beaconRing.scale.set(s, s, 1);
+      beaconRing.material.opacity = 0.55 + 0.35 * Math.sin(t * 5);
+    }
+
+    if (camAnim && camera && controls) {
+      camAnim.progress = Math.min(1, camAnim.progress + dt * 2.2);
+      const ease = 1 - Math.pow(1 - camAnim.progress, 3);
+      camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+      controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+      if (camAnim.progress >= 1) camAnim = null;
+    }
+
+    if (controls) controls.update();
+    if (renderer && scene && camera) renderer.render(scene, camera);
+
+    updateHotspotPositions();
+  }
+
+  return {
+    init,
+    applyPreset,
+    setCategoryFilter,
+    setChallengeMode,
+    setXrayMode,
+    setExplodeAmount,
+    focusPart,
+    loadModel,
+    refreshSize: handleResize
+  };
+})();

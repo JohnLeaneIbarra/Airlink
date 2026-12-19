@@ -1,0 +1,100 @@
+/* Custom styles complementing Tailwind CSS for Cessna 172 Parts ID Learning Tool */
+
+:root {
+  --amt-green: #20702c;
+  --amt-green-dark: #16521f;
+  --amt-green-deep: #0f3b16;
+  --amt-green-accent: #2e8b3c;
+  --amt-card-radius: 14px;
+}
+
+html,
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  scroll-behavior: smooth;
+}
+
+/* Signature deep forest green canvas with subtle aviation/tool watermark pattern */
+.amt-bg {
+  background-color: var(--amt-green);
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 82% 85%, rgba(0, 0, 0, 0.14) 0%, transparent 50%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360' fill='none' stroke='%23ffffff' stroke-opacity='0.12' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(28 32) rotate(-18)'%3E%3Cpath d='M5 24 L26 24 L38 8 L46 8 L40 24 L56 24 L62 18 L67 18 L64 28 L67 38 L62 38 L56 32 L40 32 L46 48 L38 48 L26 32 L5 32 Q0 28 5 24 Z'/%3E%3C/g%3E%3Cg transform='translate(215 26) rotate(12)'%3E%3Ccircle cx='28' cy='28' r='11'/%3E%3Ccircle cx='28' cy='28' r='20' stroke-dasharray='8 8' stroke-width='8'/%3E%3Ccircle cx='66' cy='58' r='8'/%3E%3Ccircle cx='66' cy='58' r='14' stroke-dasharray='6 6' stroke-width='6'/%3E%3C/g%3E%3Cg transform='translate(250 185) rotate(-12)'%3E%3Cpath d='M12 10 L36 34 M12 10 C6 10 2 15 5 21 C8 27 16 25 18 20 L40 42 C43 45 48 45 51 42 C54 39 54 34 51 31 L29 9 C34 7 36 -1 30 -4'/%3E%3Cpath d='M48 12 L10 50' stroke-width='4'/%3E%3Crect x='40' y='2' width='22' height='10' rx='2' transform='rotate(45 51 7)'/%3E%3C/g%3E%3Cg transform='translate(38 205) rotate(22)'%3E%3Cpath d='M16 14 L56 54' stroke-width='6'/%3E%3Cpath d='M8 22 C2 16 2 6 10 2 L18 10 L10 18 Z'/%3E%3Cpath d='M48 46 C54 52 54 62 46 66 L38 58 L46 50 Z'/%3E%3Cpath d='M10 56 L54 12' stroke-width='4'/%3E%3Crect x='45' y='4' width='24' height='11' rx='2' transform='rotate(45 57 9)'/%3E%3C/g%3E%3Cg transform='translate(148 128) rotate(8)'%3E%3Ccircle cx='20' cy='20' r='7'/%3E%3Ccircle cx='20' cy='20' r='13' stroke-dasharray='5 5' stroke-width='5'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 100% 100%, 100% 100%, 360px 360px;
+}
+
+/* Blueprint grid for the 3D Cessna 172 placeholder viewport */
+.blueprint-grid {
+  background-color: #0e2418;
+  background-image:
+    linear-gradient(to right, rgba(74, 222, 128, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(74, 222, 128, 0.08) 1px, transparent 1px),
+    linear-gradient(to right, rgba(74, 222, 128, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(74, 222, 128, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+}
+
+/* Subtle pulsing animation for 3D hotspot pins */
+@keyframes hotspot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(74, 222, 128, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+  }
+}
+
+.hotspot-pin {
+  animation: hotspot-pulse 2.2s infinite;
+}
+
+/* Category card hover elevation */
+.amt-card {
+  border-radius: var(--amt-card-radius);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.amt-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -12px rgba(7, 36, 12, 0.45);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 59, 22, 0.18);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+/* Smooth view fade-in */
+.view-panel {
+  animation: panelFadeIn 200ms ease-out;
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

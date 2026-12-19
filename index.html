@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cessna 172 Parts ID — Air Link AMT Learning Tool</title>
+  <link rel="icon" type="image/png" href="./assets/images/airlink-logo.png" />
+  <meta name="description" content="Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students." />
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            amt: {
+              50: '#eef8ef',
+              100: '#d7f0d9',
+              200: '#b1e0b6',
+              300: '#7dca87',
+              400: '#49ae57',
+              500: '#2e8b3c',
+              600: '#20702c',
+              700: '#1a5a24',
+              800: '#16481e',
+              900: '#0f3615'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js Import Map (CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="amt-bg min-h-screen text-slate-900 antialiased flex flex-col">
+
+  <!-- Top Navigation Bar (White bar matching AMT reviewer reference) -->
+  <header class="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo & Title -->
+      <button type="button" data-nav="dashboard" class="flex items-center gap-3 text-left group focus:outline-none">
+        <!-- Air Link International Aviation College Logo -->
+        <img src="./assets/images/airlink-logo.png" alt="Air Link International Aviation College Logo"
+             class="w-11 h-11 rounded-full object-contain shrink-0 drop-shadow-sm group-hover:scale-105 transition-transform" />
+        <div class="leading-tight">
+          <div class="text-amt-700 font-bold text-base sm:text-lg tracking-tight">Cessna 172 Parts ID</div>
+          <div class="text-[11px] font-medium text-slate-500 hidden sm:block">Air Link International Aviation College &bull; AMT Tool</div>
+        </div>
+      </button>
+
+      <!-- Desktop Navigation Links -->
+      <nav class="hidden md:flex items-center gap-1" aria-label="Primary">
+        <button type="button" data-nav="dashboard" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors">
+          Dashboard
+        </button>
+        <button type="button" data-nav="explorer" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5">
+          <span>3D Explorer</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amt-100 text-amt-800">3D</span>
+        </button>
+        <button type="button" data-nav="quiz" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors">
+          Quiz &amp; Evaluation
+        </button>
+        <button type="button" data-nav="about" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors">
+          About Study
+        </button>
+      </nav>
+
+      <!-- Right Action Controls -->
+      <div class="flex items-center gap-2">
+        <button id="btn-edit-user" type="button" title="Edit student name"
+          class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-amt-800 bg-amt-50 hover:bg-amt-100 border border-amt-200 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span id="nav-user-name">Guest User</span>
+        </button>
+        <button id="btn-reset-progress" type="button" title="Reset saved progress"
+          class="p-2 rounded-lg text-slate-600 hover:text-amt-700 hover:bg-slate-100 transition-colors" aria-label="Reset progress">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Strip -->
+    <div class="md:hidden border-t border-slate-100 px-3 py-2 flex items-center gap-1 overflow-x-auto bg-white">
+      <button type="button" data-nav="dashboard" class="nav-tab whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold">Dashboard</button>
+      <button type="button" data-nav="explorer" class="nav-tab whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold">3D Explorer</button>
+      <button type="button" data-nav="quiz" class="nav-tab whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold">Quiz &amp; Evaluation</button>
+      <button type="button" data-nav="about" class="nav-tab whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold">About Study</button>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+
+    <!-- ==================== VIEW: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="view-panel">
+      <!-- Greeting Header (matches reference layout) -->
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+        <div>
+          <p class="text-white/90 text-base sm:text-lg font-normal leading-snug">Welcome,</p>
+          <h1 id="welcome-user-name" class="text-white text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            Guest User
+          </h1>
+          <p class="text-white/90 text-sm sm:text-base font-medium mt-1">
+            Select a Cessna 172 System Category to begin parts identification
+          </p>
+        </div>
+
+        <!-- Overall Progress Card -->
+        <div class="bg-white/15 backdrop-blur-sm border border-white/25 rounded-2xl px-5 py-4 text-white min-w-[260px] sm:min-w-[300px]">
+          <div class="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-white/85 mb-2">
+            <span>Overall Mastery</span>
+            <span id="overall-progress-label">0 / 0 PARTS</span>
+          </div>
+          <div class="w-full h-2.5 bg-black/25 rounded-full overflow-hidden">
+            <div id="overall-progress-bar" class="h-full bg-emerald-300 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between mt-2.5 text-xs text-white/80">
+            <span id="overall-percent-label">0% completed</span>
+            <button type="button" data-nav="quiz" class="font-semibold text-white underline underline-offset-2 hover:text-emerald-200">
+              Take Evaluation &rarr;
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Featured 3D Cessna 172 Model Slot (Compact Interactive Space) -->
+      <div class="mb-8 rounded-2xl bg-white shadow-xl overflow-hidden border border-white/80">
+        <div class="grid grid-cols-1 lg:grid-cols-12">
+          <!-- Left: Dedicated 3D Canvas Container Preview -->
+          <div class="lg:col-span-8 relative blueprint-grid min-h-[250px] sm:min-h-[290px] flex flex-col items-center justify-center p-6 text-center overflow-hidden">
+            <!-- Corner Blueprint Markers -->
+            <div class="absolute top-3 left-4 flex items-center gap-2 text-[11px] font-mono text-emerald-300/80">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>3D MODEL ACTIVE &bull; CESSNA 172S</span>
+            </div>
+            <div class="absolute top-3 right-4 text-[10px] font-mono text-emerald-200/75 hidden sm:block">
+              GLB LOADED &bull; THREE.JS PBR
+            </div>
+            <div class="absolute bottom-3 left-4 text-[10px] font-mono text-emerald-200/60">
+              FILE: <span class="text-emerald-300">cessna_whole_body.glb</span>
+            </div>
+            <div class="absolute bottom-3 right-4 text-[10px] font-mono text-emerald-200/60 hidden sm:block">
+              ORBIT &bull; ZOOM &bull; CLICK PARTS
+            </div>
+
+            <!-- Wireframe Placeholder Silhouette of Cessna 172 + Air Link Logo -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-5 sm:gap-7 mb-3">
+              <svg class="w-60 sm:w-72 h-auto text-emerald-300/75 drop-shadow-[0_0_18px_rgba(74,222,128,0.2)]" viewBox="0 0 320 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3">
+                <!-- Fuselage side profile -->
+                <path d="M25 66 L52 54 L96 48 L126 32 L180 32 L212 46 L278 52 L292 26 L306 26 L302 58 L288 64 L220 70 L170 76 L92 76 L42 74 Z" stroke-dasharray="none" stroke-width="2" />
+                <!-- High Wing -->
+                <rect x="118" y="29" width="66" height="6" rx="2" fill="rgba(74,222,128,0.12)" stroke-dasharray="none" />
+                <!-- Wing Strut -->
+                <line x1="145" y1="35" x2="128" y2="74" stroke-width="1.6" stroke-dasharray="none" />
+                <!-- Windshield & Cabin Windows -->
+                <path d="M100 48 L122 35 L154 35 L154 50 L100 50 Z" fill="rgba(74,222,128,0.1)" stroke-dasharray="none" />
+                <rect x="160" y="36" width="32" height="14" rx="2" fill="rgba(74,222,128,0.08)" stroke-dasharray="none" />
+                <!-- Propeller -->
+                <line x1="22" y1="40" x2="22" y2="92" stroke-width="2.5" stroke-dasharray="none" />
+                <ellipse cx="22" cy="66" rx="4" ry="8" fill="rgba(74,222,128,0.25)" stroke-dasharray="none" />
+                <!-- Main Landing Gear -->
+                <path d="M160 76 L152 98" stroke-width="2" stroke-dasharray="none" />
+                <circle cx="152" cy="100" r="8" stroke-width="2" stroke-dasharray="none" />
+                <circle cx="152" cy="100" r="2.5" fill="currentColor" stroke-dasharray="none" />
+                <!-- Nose Gear -->
+                <path d="M56 75 L54 96" stroke-width="2" stroke-dasharray="none" />
+                <circle cx="54" cy="99" r="7" stroke-width="2" stroke-dasharray="none" />
+                <circle cx="54" cy="99" r="2" fill="currentColor" stroke-dasharray="none" />
+                <!-- Horizontal Stabilizer / Elevator -->
+                <line x1="262" y1="54" x2="310" y2="54" stroke-width="2" stroke-dasharray="none" />
+                <!-- Reference centerlines -->
+                <line x1="10" y1="66" x2="312" y2="66" stroke-opacity="0.35" />
+              </svg>
+              <img src="./assets/images/airlink-logo.png" alt="Air Link International Aviation College Logo"
+                   class="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-contain bg-white/95 p-1 shadow-[0_0_24px_rgba(74,222,128,0.22)] ring-2 ring-emerald-300/40 shrink-0" />
+            </div>
+
+            <p class="text-emerald-100 text-xs sm:text-sm font-medium max-w-md">
+              Interactive <span class="font-bold text-white">3D Cessna 172 Skyhawk</span> model ready with clickable part hotspots, node highlighting, and spinning propeller.
+            </p>
+          </div>
+
+          <!-- Right: Launch & Model Specs Panel -->
+          <div class="lg:col-span-4 p-6 flex flex-col justify-between bg-white">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amt-50 text-amt-700 border border-amt-200 mb-3">
+                Interactive Module
+              </span>
+              <h2 class="text-xl font-bold text-slate-900 leading-snug">
+                3D Aircraft Parts Explorer
+              </h2>
+              <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+                Orbit, zoom, and inspect your <code class="px-1.5 py-0.5 rounded bg-slate-100 text-amt-800 text-xs font-mono">cessna_whole_body.glb</code> model in real time with PBR lighting, camera presets, and clickable AMT part hotspots.
+              </p>
+
+              <dl class="mt-4 grid grid-cols-2 gap-3 text-xs">
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <dt class="text-slate-500 font-medium">Categories</dt>
+                  <dd id="stat-category-count" class="text-slate-900 font-bold text-base mt-0.5">12</dd>
+                </div>
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <dt class="text-slate-500 font-medium">Cessna Parts</dt>
+                  <dd id="stat-parts-count" class="text-slate-900 font-bold text-base mt-0.5">48</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="mt-5 flex flex-col gap-2">
+              <button type="button" data-nav="explorer"
+                class="w-full py-2.5 px-4 rounded-xl bg-amt-600 hover:bg-amt-700 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                  <line x1="12" y1="22.08" x2="12" y2="12"/>
+                </svg>
+                Open Full 3D Workspace
+              </button>
+              <button type="button" data-nav="quiz"
+                class="w-full py-2 px-4 rounded-xl bg-amt-50 hover:bg-amt-100 text-amt-800 font-semibold text-sm border border-amt-200 transition-colors">
+                Start Identification Quiz
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Interactive Stats Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-3 text-white flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-100/80">Parts Identified</div>
+            <div id="kpi-parts" class="text-xl font-extrabold">0 / 48</div>
+          </div>
+          <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-emerald-200 font-bold text-sm">ID</span>
+        </div>
+        <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-3 text-white flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-100/80">Systems Done</div>
+            <div id="kpi-systems" class="text-xl font-extrabold">0 / 12</div>
+          </div>
+          <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-emerald-200 font-bold text-sm">&#10003;</span>
+        </div>
+        <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-3 text-white flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-100/80">Best Quiz Score</div>
+            <div id="kpi-best-score" class="text-xl font-extrabold">&mdash;</div>
+          </div>
+          <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-emerald-200 font-bold text-sm">%</span>
+        </div>
+        <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-3 text-white flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-100/80">3D Challenge Found</div>
+            <div id="kpi-3d-found" class="text-xl font-extrabold">0</div>
+          </div>
+          <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-emerald-200 font-bold text-xs">3D</span>
+        </div>
+      </div>
+
+      <!-- Search / Filter Strip -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-white font-bold text-lg tracking-tight mr-2">Aircraft System Categories</h2>
+          <div id="status-filter-tabs" class="inline-flex items-center gap-1 bg-black/20 p-1 rounded-xl border border-white/15">
+            <button type="button" data-status-filter="all" class="status-tab px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-amt-800">All</button>
+            <button type="button" data-status-filter="in_progress" class="status-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-white/85 hover:bg-white/10">In Progress</button>
+            <button type="button" data-status-filter="completed" class="status-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-white/85 hover:bg-white/10">Completed</button>
+            <button type="button" data-status-filter="not_started" class="status-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-white/85 hover:bg-white/10">Not Started</button>
+          </div>
+        </div>
+        <div class="relative w-full md:w-72">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="category-search" type="search" placeholder="Search category or part..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-white text-sm text-slate-800 placeholder:text-slate-400 shadow-sm border border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-300" />
+        </div>
+      </div>
+
+      <!-- 4-Column Category Grid (matches reference screenshot card style) -->
+      <div id="categories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <!-- Populated dynamically by js/app.js -->
+      </div>
+
+      <!-- Empty Search State -->
+      <div id="categories-empty" class="hidden mt-8 text-center py-12 px-4 rounded-2xl bg-white/10 border border-white/20 text-white">
+        <p class="font-semibold text-lg">No matching categories or parts found</p>
+        <p class="text-sm text-white/80 mt-1">Try searching for &ldquo;wing&rdquo;, &ldquo;engine&rdquo;, &ldquo;gear&rdquo;, or &ldquo;pitot&rdquo;.</p>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: 3D EXPLORER ==================== -->
+    <section id="view-explorer" class="view-panel hidden">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+        <div>
+          <p class="text-emerald-200 text-xs font-bold uppercase tracking-wider mb-1">Interactive Aircraft Model</p>
+          <h1 class="text-white text-2xl sm:text-3xl font-extrabold tracking-tight">Cessna 172 3D Explorer</h1>
+          <p class="text-white/85 text-sm mt-1">
+            Dedicated mount container for your 3D Cessna 172 model. Select a part from the inspector to preview its target hotspot.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white text-amt-800 font-semibold text-xs sm:text-sm shadow-sm hover:bg-amt-50 transition-colors">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span>Attach .GLB / .GLTF</span>
+            <input id="glb-file-input" type="file" accept=".glb,.gltf" class="sr-only" />
+          </label>
+          <button type="button" data-nav="dashboard" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-xs sm:text-sm transition-colors">
+            &larr; Categories
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Main 3D Stage Card -->
+        <div class="lg:col-span-8 bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col">
+          <!-- Stage Toolbar -->
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1" id="camera-presets">
+              <button type="button" data-preset="iso" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white">Iso</button>
+              <button type="button" data-preset="front" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Front</button>
+              <button type="button" data-preset="top" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Top</button>
+              <button type="button" data-preset="side" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Side</button>
+              <button type="button" data-preset="cockpit" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Cockpit</button>
+              <button type="button" data-preset="engine" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Engine</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button id="toggle-prop" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+                Prop: ON
+              </button>
+              <button id="toggle-lights" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+                Lights: ON
+              </button>
+              <button id="toggle-xray" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+                X-Ray: OFF
+              </button>
+              <button id="toggle-autorotate" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+                Spin: OFF
+              </button>
+              <button id="toggle-hotspots" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+                Pins: ON
+              </button>
+              <button id="toggle-all-pins" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+                Key Pins
+              </button>
+              <button id="toggle-wireframe" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+                Grid: ON
+              </button>
+              <button id="btn-reset-cam" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100">
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Exploded View + 3D Find-It Challenge Bar -->
+          <div class="px-4 py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <label class="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+              <span>Exploded View</span>
+              <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-28 sm:w-36 accent-[#20702c] cursor-pointer" />
+              <span id="explode-value" class="font-mono text-[11px] text-amt-800 w-9">0%</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <button id="btn-start-3d-challenge" type="button"
+                class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-colors">
+                Start 3D Find-It Challenge
+              </button>
+            </div>
+          </div>
+
+          <!-- Active 3D Challenge Banner (shown while in Find-It mode) -->
+          <div id="challenge-banner" class="hidden px-4 py-2.5 bg-sky-50 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded bg-sky-600 text-white font-bold uppercase tracking-wider text-[10px]">Find on 3D</span>
+              <span id="challenge-prompt-text" class="font-bold text-slate-900">Locate the Heated Pitot Tube</span>
+              <span id="challenge-streak" class="font-mono text-sky-800 bg-sky-100 px-2 py-0.5 rounded">Streak: 0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-challenge-skip" type="button" class="text-sky-700 font-semibold hover:underline">Skip</button>
+              <button id="btn-challenge-exit" type="button" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100">Exit</button>
+            </div>
+          </div>
+
+          <!-- Dedicated 3D Model Mount Container -->
+          <div id="cessna-3d-stage"
+               data-model-slot="cessna-172"
+               class="relative blueprint-grid h-[420px] sm:h-[520px] w-full flex items-center justify-center overflow-hidden select-none">
+            <!-- Three.js <canvas> mounts directly inside this element -->
+
+            <!-- Floating Hover Tooltip -->
+            <div id="viewer-hover-tooltip" class="hidden absolute z-40 pointer-events-none px-2.5 py-1 rounded-lg bg-slate-950/90 border border-emerald-400/50 text-white text-[11px] font-semibold whitespace-nowrap shadow-xl"></div>
+
+            <!-- Corner HUD Overlay -->
+            <div class="absolute top-3 left-4 pointer-events-none font-mono text-[11px] text-emerald-300/90 space-y-0.5 z-10 bg-black/35 px-2.5 py-1.5 rounded-lg border border-emerald-400/20">
+              <div>MODEL: <span id="hud-model-name" class="text-white">CESSNA_WHOLE_BODY.GLB</span></div>
+              <div>CAMERA: <span id="hud-camera-preset" class="text-white">ISO</span></div>
+              <div>ACTIVE PART: <span id="hud-active-part" class="text-emerald-200">NONE</span></div>
+            </div>
+
+            <div class="absolute top-3 right-4 z-10 flex items-center gap-2 pointer-events-none">
+              <img src="./assets/images/airlink-logo.png" alt="Air Link International Aviation College"
+                   class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-contain bg-white/95 p-0.5 shadow-lg ring-2 ring-emerald-400/40" />
+            </div>
+
+            <!-- Real-time 3D Projected Hotspot Pins Layer -->
+            <div id="hotspot-layer" class="absolute inset-0 pointer-events-none overflow-hidden z-20"></div>
+
+            <!-- Model Loading Overlay -->
+            <div id="model-loading-overlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0e2418]/90 backdrop-blur-sm p-6 text-center">
+              <div class="w-12 h-12 rounded-full border-4 border-emerald-500/30 border-t-emerald-400 animate-spin mb-4"></div>
+              <p id="model-loading-text" class="text-emerald-100 text-sm font-semibold mb-3">Loading Cessna 172 3D Model...</p>
+              <div class="w-56 h-2 rounded-full bg-black/40 overflow-hidden border border-emerald-400/20">
+                <div id="model-loading-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-150" style="width: 10%"></div>
+              </div>
+              <p class="text-[11px] font-mono text-emerald-200/70 mt-3">assets/models/cessna_whole_body.glb</p>
+            </div>
+
+            <!-- Status Footer Bar Inside Viewport -->
+            <div class="absolute bottom-3 inset-x-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+              <div class="px-3 py-1 rounded-full bg-black/45 border border-emerald-400/25 text-[11px] font-mono text-emerald-100">
+                Click any <span class="text-emerald-300">green pin</span> or <span class="text-emerald-300">3D part</span> to inspect
+              </div>
+              <div id="glb-file-status" class="hidden px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-[11px] font-mono text-emerald-200"></div>
+            </div>
+          </div>
+
+          <!-- Active Selected Part Bar Below Stage -->
+          <div id="active-part-banner" class="p-4 sm:p-5 bg-white border-t border-slate-200">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amt-700" id="active-part-category">
+                  No part selected
+                </div>
+                <h3 class="text-lg font-bold text-slate-900" id="active-part-name">
+                  Click a hotspot or choose a part from the Inspector
+                </h3>
+                <p class="text-sm text-slate-600 mt-0.5" id="active-part-desc">
+                  Once your 3D Cessna 172 model is mounted inside <code class="font-mono text-xs bg-slate-100 px-1 rounded">#cessna-3d-stage</code>, selecting a part here will focus the camera and highlight its mesh.
+                </p>
+              </div>
+              <button id="btn-toggle-active-mastered" type="button" disabled
+                class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-400 cursor-not-allowed transition-colors">
+                Mark Identified
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Side: Parts Inspector -->
+        <aside class="lg:col-span-4 bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[640px]">
+          <div class="px-5 py-4 bg-slate-50 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Parts Inspector</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Filter by system and select any part</p>
+            <select id="inspector-category-filter"
+              class="mt-3 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amt-500">
+              <option value="all">All 13 Systems</option>
+            </select>
+          </div>
+          <div id="inspector-parts-list" class="flex-1 overflow-y-auto divide-y divide-slate-100 p-2">
+            <!-- Populated by js/app.js -->
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: QUIZ & EVALUATION ==================== -->
+    <section id="view-quiz" class="view-panel hidden">
+      <div class="max-w-3xl mx-auto">
+        <div class="mb-6">
+          <p class="text-emerald-200 text-xs font-bold uppercase tracking-wider mb-1">Assessment Module</p>
+          <h1 class="text-white text-2xl sm:text-3xl font-extrabold tracking-tight">Quiz &amp; Study Evaluation</h1>
+          <p class="text-white/85 text-sm mt-1">
+            Evaluate AMT students&rsquo; Cessna 172 parts identification mastery with pre-test, post-test, or practice modes and export results to CSV.
+          </p>
+        </div>
+
+        <!-- Quiz Setup Card -->
+        <div id="quiz-setup-card" class="bg-white rounded-2xl shadow-xl p-6 sm:p-8">
+          <h2 class="text-xl font-bold text-slate-900 mb-4">Configure Evaluation Session</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="quiz-student-id" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Student Name / ID
+              </label>
+              <input id="quiz-student-id" type="text" placeholder="e.g., AMT-2026-001"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amt-500" />
+            </div>
+            <div>
+              <label for="quiz-mode" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Evaluation Mode
+              </label>
+              <select id="quiz-mode"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amt-500">
+                <option value="Practice">Practice Quiz</option>
+                <option value="Pre-Test">Pre-Test (Baseline)</option>
+                <option value="Post-Test">Post-Test (Evaluation)</option>
+              </select>
+            </div>
+            <div>
+              <label for="quiz-category" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Category Scope
+              </label>
+              <select id="quiz-category"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amt-500">
+                <option value="all">All Cessna 172 Systems</option>
+              </select>
+            </div>
+            <div>
+              <label for="quiz-count" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Number of Questions
+              </label>
+              <select id="quiz-count"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amt-500">
+                <option value="5">5 Questions (Quick Check)</option>
+                <option value="10" selected>10 Questions (Standard)</option>
+                <option value="15">15 Questions (Comprehensive)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <button id="btn-start-quiz" type="button"
+              class="px-6 py-3 rounded-xl bg-amt-600 hover:bg-amt-700 text-white font-bold text-sm shadow-sm transition-colors">
+              Start Assessment &rarr;
+            </button>
+            <button id="btn-export-csv" type="button"
+              class="px-4 py-2.5 rounded-xl bg-amt-50 hover:bg-amt-100 text-amt-800 border border-amt-200 font-semibold text-xs transition-colors">
+              Export Evaluation Log (CSV)
+            </button>
+          </div>
+
+          <!-- Saved Quiz History -->
+          <div id="quiz-history-wrap" class="mt-8 pt-6 border-t border-slate-200 hidden">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">Recent Evaluation Attempts</h3>
+              <button id="btn-clear-history" type="button" class="text-xs font-semibold text-rose-600 hover:underline">Clear log</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-slate-500 border-b border-slate-200 uppercase tracking-wider">
+                    <th class="py-2 pr-3">Date</th>
+                    <th class="py-2 pr-3">Student</th>
+                    <th class="py-2 pr-3">Mode</th>
+                    <th class="py-2 pr-3">Score</th>
+                    <th class="py-2">Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="quiz-history-body" class="divide-y divide-slate-100 text-slate-700"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Quiz Card -->
+        <div id="quiz-active-card" class="bg-white rounded-2xl shadow-xl p-6 sm:p-8 hidden">
+          <div class="flex items-center justify-between gap-4 mb-4">
+            <span id="quiz-progress-badge" class="px-3 py-1 rounded-full bg-amt-50 text-amt-800 border border-amt-200 text-xs font-bold">
+              Question 1 / 10
+            </span>
+            <span id="quiz-timer" class="font-mono text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+              00:00
+            </span>
+          </div>
+
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden mb-6">
+            <div id="quiz-progress-bar" class="h-full bg-amt-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+          </div>
+
+          <div class="text-xs font-bold uppercase tracking-wider text-amt-700 mb-1" id="quiz-question-meta">ATA CHAPTER</div>
+          <h3 id="quiz-question-text" class="text-lg sm:text-xl font-bold text-slate-900 leading-snug mb-5">
+            Question text goes here
+          </h3>
+
+          <div id="quiz-options" class="space-y-2.5"></div>
+
+          <div id="quiz-feedback" class="hidden mt-5 p-4 rounded-xl text-sm border"></div>
+
+          <div class="mt-6 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <button id="btn-quit-quiz" type="button" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
+                Cancel Session
+              </button>
+              <span class="hidden sm:inline text-[11px] text-slate-400">Keys: A–D or 1–4 to answer &bull; Enter for next</span>
+            </div>
+            <button id="btn-next-question" type="button" disabled
+              class="px-5 py-2.5 rounded-xl bg-amt-600 hover:bg-amt-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-sm transition-colors">
+              Next Question &rarr;
+            </button>
+          </div>
+        </div>
+
+        <!-- Quiz Results Card -->
+        <div id="quiz-results-card" class="bg-white rounded-2xl shadow-xl p-6 sm:p-8 text-center hidden">
+          <div class="w-16 h-16 mx-auto rounded-full bg-amt-50 border-2 border-amt-500 flex items-center justify-center mb-4">
+            <svg class="w-8 h-8 text-amt-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </div>
+          <h2 class="text-2xl font-extrabold text-slate-900">Evaluation Complete</h2>
+          <p id="quiz-result-summary" class="text-slate-600 text-sm mt-1">Great job completing the session.</p>
+
+          <div class="my-6 inline-flex items-baseline gap-2 px-6 py-4 rounded-2xl bg-amt-50 border border-amt-200">
+            <span id="quiz-result-score" class="text-4xl font-extrabold text-amt-700">0%</span>
+            <span id="quiz-result-fraction" class="text-sm font-semibold text-amt-900/70">(0 / 0)</span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 mb-6">
+            <button id="btn-retake-quiz" type="button"
+              class="px-5 py-2.5 rounded-xl bg-amt-600 hover:bg-amt-700 text-white font-bold text-sm transition-colors">
+              New Assessment
+            </button>
+            <button id="btn-export-csv-results" type="button"
+              class="px-5 py-2.5 rounded-xl bg-amt-50 hover:bg-amt-100 text-amt-800 border border-amt-200 font-semibold text-sm transition-colors">
+              Export Results (CSV)
+            </button>
+          </div>
+
+          <!-- Question-by-Question Review -->
+          <div class="text-left border-t border-slate-200 pt-5">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">Answer Review Breakdown</h3>
+            <div id="quiz-review-list" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: ABOUT STUDY ==================== -->
+    <section id="view-about" class="view-panel hidden">
+      <div class="max-w-4xl mx-auto space-y-6">
+        <div class="bg-white rounded-2xl shadow-xl p-6 sm:p-8">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
+            <img src="./assets/images/airlink-logo.png" alt="Air Link International Aviation College" class="w-16 h-16 rounded-full object-contain shrink-0" />
+            <div>
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amt-50 text-amt-700 border border-amt-200 mb-2">
+                Air Link International Aviation College &bull; Capstone Study
+              </span>
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
+                Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students
+              </h1>
+            </div>
+          </div>
+          <p class="text-slate-600 mt-4 leading-relaxed text-sm sm:text-base">
+            This web-based learning platform supports Aircraft Maintenance Technology (AMT) students in identifying, locating, and understanding major components of the Cessna 172 Skyhawk. It combines structured ATA-referenced system modules, progress tracking, an interactive 3D aircraft viewport slot, and an assessment module with exportable pre-test/post-test results.
+          </p>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+            <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
+              <h3 class="font-bold text-amt-900 text-sm mb-1">1. Structured Learning</h3>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                12 Cessna 172 systems organized with ATA chapters, part functions, materials, and inspection notes.
+              </p>
+            </div>
+            <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
+              <h3 class="font-bold text-amt-900 text-sm mb-1">2. 3D Model Ready</h3>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Reserved <code class="font-mono text-[11px]">#cessna-3d-stage</code> container and <code class="font-mono text-[11px]">window.Cessna3DViewer</code> API ready for Three.js or <code class="font-mono text-[11px]">&lt;model-viewer&gt;</code>.
+              </p>
+            </div>
+            <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
+              <h3 class="font-bold text-amt-900 text-sm mb-1">3. Study Evaluation</h3>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Built-in Pre-Test, Post-Test, and Practice quizzes with local history and one-click CSV data export.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Developer Note: How to plug in the 3D Cessna 172 Model -->
+        <div class="bg-slate-900 text-slate-100 rounded-2xl shadow-xl p-6 sm:p-8 border border-emerald-500/30">
+          <div class="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
+            <span>Integration Guide</span>
+            <span>&bull;</span>
+            <span>Adding Your 3D Cessna 172 Model</span>
+          </div>
+          <h2 class="text-lg font-bold text-white mb-2">Where to drop in the .GLB / Three.js scene</h2>
+          <p class="text-sm text-slate-300 mb-4 leading-relaxed">
+            The 3D viewport is intentionally decoupled inside <code class="text-emerald-300 font-mono">js/model-viewer.js</code>. To attach your real Cessna 172 model:
+          </p>
+          <ol class="list-decimal list-inside space-y-2 text-sm text-slate-200">
+            <li>Place your exported model at <code class="text-emerald-300 font-mono">assets/models/cessna_172.glb</code>.</li>
+            <li>Open <code class="text-emerald-300 font-mono">js/model-viewer.js</code> and uncomment the <code class="text-emerald-300 font-mono">THREE.GLTFLoader</code> or <code class="text-emerald-300 font-mono">&lt;model-viewer&gt;</code> integration block inside <code class="text-emerald-300 font-mono">loadModel(url)</code>.</li>
+            <li>Map each part&rsquo;s <code class="text-emerald-300 font-mono">meshId</code> in <code class="text-emerald-300 font-mono">js/data.js</code> to the matching mesh name in Blender/GLB.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Category Parts Drawer / Modal -->
+  <div id="category-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-category-title">
+    <div class="bg-white w-full max-w-3xl max-h-[88vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 bg-amt-700 text-white flex items-start justify-between gap-4">
+        <div>
+          <p id="modal-category-ata" class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">ATA CHAPTER</p>
+          <h2 id="modal-category-title" class="text-xl sm:text-2xl font-extrabold leading-tight">Category Name</h2>
+          <p id="modal-category-subtitle" class="text-xs sm:text-sm text-white/85 mt-1"></p>
+        </div>
+        <button id="btn-close-modal" type="button" class="p-1.5 rounded-lg hover:bg-white/15 text-white transition-colors" aria-label="Close modal">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Progress Strip -->
+      <div class="px-6 py-3 bg-amt-50 border-b border-amt-100 flex items-center justify-between gap-4">
+        <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="modal-progress-bar" class="h-full bg-amt-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <span id="modal-progress-text" class="text-xs font-bold uppercase tracking-wider text-amt-800 whitespace-nowrap">
+          0/0 COMPLETED
+        </span>
+      </div>
+
+      <!-- Modal Parts List + Personal Study Notes -->
+      <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 bg-slate-50">
+        <div id="modal-parts-list" class="space-y-3">
+          <!-- Populated by js/app.js -->
+        </div>
+        <div class="p-4 rounded-xl bg-white border border-slate-200">
+          <label for="modal-category-notes" class="block text-[11px] font-bold uppercase tracking-wider text-amt-800 mb-1.5">
+            Personal AMT Study Notes (Auto-Saved)
+          </label>
+          <textarea id="modal-category-notes" rows="2" placeholder="Write inspection reminders, torque specs, or study notes for this system..."
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amt-500"></textarea>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-3.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button id="btn-modal-prev" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">&larr; Prev</button>
+          <button id="btn-modal-next" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Next &rarr;</button>
+          <button id="btn-modal-mark-all" type="button" class="ml-2 text-xs font-bold text-amt-700 hover:text-amt-900">
+            Mark all as identified
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-modal-quiz-category" type="button"
+            class="px-4 py-2 rounded-xl bg-amt-50 hover:bg-amt-100 text-amt-800 border border-amt-200 text-xs font-bold transition-colors">
+            Quiz this Category
+          </button>
+          <button id="btn-modal-done" type="button"
+            class="px-4 py-2 rounded-xl bg-amt-600 hover:bg-amt-700 text-white text-xs font-bold transition-colors">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Footer -->
+  <footer class="mt-auto py-5 px-4 text-center text-xs text-white/75">
+    <p class="font-medium">
+      Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students
+    </p>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="./js/data.js"></script>
+  <script type="module" src="./js/model-viewer.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>

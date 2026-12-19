@@ -610,6 +610,27 @@ window.Cessna3DViewer = (function () {
     loader.load(
       url,
       (gltf) => {
+        // Guard against empty SolidWorks/STEP exports (0 primitives / 0 bytes geometry)
+        let meshCount = 0;
+        gltf.scene.traverse((obj) => { if (obj.isMesh) meshCount += 1; });
+        if (meshCount === 0) {
+          console.warn('[Cessna3DViewer] cock_ni_dave.glb contains 0 meshes (empty export). Keeping interactive 3D Cockpit model.');
+          cockpitGlbLoaded = true;
+          cockpitGlbLoading = false;
+          showLoading(false);
+          if (state.activeModel === 'cockpit' && subModels.cockpit) {
+            subModels.cockpit.root.visible = true;
+            const cam = subModels.cockpit.defaultCamera;
+            animateCamera(cam.pos, cam.target, true);
+            buildHotspots();
+            if (els.fileStatus) {
+              els.fileStatus.textContent = 'Interactive 3D Cockpit active (re-export cock_ni_dave.glb with geometry)';
+              els.fileStatus.classList.remove('hidden');
+            }
+          }
+          return;
+        }
+
         if (subModels.cockpit && subModels.cockpit.root) {
           scene.remove(subModels.cockpit.root);
         }

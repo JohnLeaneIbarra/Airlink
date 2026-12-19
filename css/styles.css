@@ -211,12 +211,49 @@ button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+/* Stylish spinning mini propeller blade indicator on the Prop toggle button */
+#toggle-prop {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#toggle-prop::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+#toggle-prop.prop-btn-spinning::before {
+  opacity: 1;
+  border-top-color: #facc15;
+  border-bottom-color: #facc15;
+  animation: propBtnSpin 0.42s linear infinite;
+}
+
+@keyframes propBtnSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .amt-bg,
   .amt-card,
   .progress-shimmer,
   .view-panel,
-  .modal-open-anim {
+  .modal-open-anim,
+  #toggle-prop.prop-btn-spinning::before {
     animation: none !important;
   }
 }

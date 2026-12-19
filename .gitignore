@@ -6,3 +6,4 @@ Thumbs.db
 # Ignore duplicate root GLB copies (app loads from ./assets/models/)
 /engine_ni_dave.glb
 /cessna_whole_body.glb
+/landing_gear_ni_dave.glb

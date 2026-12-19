@@ -452,7 +452,6 @@
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h4 class="text-sm sm:text-base font-bold text-slate-900">${part.name}</h4>
-              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${part.meshId}</span>
             </div>
             <p class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
               <strong class="text-slate-800">Function:</strong> ${part.function}

@@ -2689,7 +2689,7 @@ window.Cessna3DViewer = (function () {
     if (!found) return;
 
     const { part } = found;
-    if (els.hudPart) els.hudPart.textContent = part.meshId.toUpperCase();
+    if (els.hudPart) els.hudPart.textContent = part.name.toUpperCase();
 
     clearHighlight();
     activeTrackedMesh = null;

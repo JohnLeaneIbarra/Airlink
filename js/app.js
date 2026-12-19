@@ -673,7 +673,7 @@
 
     const mastered = state.masteredIds.has(part.id);
 
-    if (catEl) catEl.textContent = `${part.categoryTitle} • ${part.ata} • MESH: ${part.meshId}`;
+    if (catEl) catEl.textContent = `${part.categoryTitle} • ${part.ata}`;
     if (nameEl) nameEl.textContent = part.name;
     if (fnEl) fnEl.textContent = part.function;
     if (inspEl) inspEl.textContent = part.inspectionNote;

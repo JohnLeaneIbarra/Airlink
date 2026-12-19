@@ -1771,42 +1771,56 @@ window.Cessna3DViewer = (function () {
     );
   }
 
+  function findModelNode(name) {
+    if (!name) return null;
+    if (modelNodes[name]) return modelNodes[name];
+    const noDot = name.replace(/\./g, '');
+    if (modelNodes[noDot]) return modelNodes[noDot];
+    const under = name.replace(/\./g, '_');
+    if (modelNodes[under]) return modelNodes[under];
+    return null;
+  }
+
   function mapCessna172NodeToPartId(name) {
     if (!name) return null;
+    // Strip dots so matching works whether GLTFLoader preserves or sanitizes '.' in Sketchfab names
+    const cleanName = name.replace(/\./g, '');
     const exact = {
       'Cessna_Exterior_Body_MAT_0': 'af-cabin-frame',
       'Cessna_Exterior_Glass_MAT_0': 'cb-windshield',
-      'Cessna_Exterior_Body_MAT_0.001': 'pr-blades',
-      'Cessna_Exterior_Body_MAT_0.002': 'wg-leading-edge',
-      'Cessna_Exterior_Body_MAT_0.003': 'wg-strut',
-      'Cessna_Exterior_Body_MAT_0.004': 'wg-leading-edge',
-      'Cessna_Exterior_Body_MAT_0.005': 'wg-strut',
-      'Cessna_Exterior_Body_MAT_0.006': 'af-cabin-frame',
-      'Cessna_Exterior_Body_MAT_0.007': 'af-tailcone',
-      'Cessna_Exterior_Body_MAT_0.008': 'em-rudder',
-      'Cessna_Exterior_Body_MAT_0.009': 'lt-nav-strobe',
-      'Cessna_Exterior_Body_MAT_0.010': 'em-hstab',
-      'Cessna_Exterior_Body_MAT_0.011': 'em-hstab',
-      'Cessna_Exterior_Body_MAT_0.012': 'em-elevator',
-      'Cessna_Exterior_Body_MAT_0.013': 'em-elevator',
-      'Cessna_Exterior_Body_MAT_0.014': 'wg-aileron',
-      'Cessna_Exterior_Body_MAT_0.015': 'wg-aileron',
-      'Cessna_Exterior_Body_MAT_0.016': 'wg-flap',
-      'Cessna_Exterior_Body_MAT_0.017': 'wg-flap',
-      'Cessna_Exterior_Body_MAT_0.018': 'af-tailcone',
-      'Cessna_Exterior_Body_MAT_0.019': 'lg-nose-strut',
-      'Cessna_Exterior_Body_MAT_0.020': 'lg-main-spring',
-      'Cessna_Exterior_Body_MAT_0.021': 'lg-wheels-tires',
-      'Cessna_Exterior_Body_MAT_0.022': 'lg-wheels-tires',
-      'Cessna_Exterior_Body_MAT_0.023': 'lg-wheels-tires',
-      'Cessna_Exterior_Body_MAT_0.024': 'pr-spinner',
-      'Cessna_Exterior_Body_MAT_0.025': 'lt-nav-strobe',
-      'Cessna_Exterior_Body_MAT_0.026': 'lt-nav-strobe'
+      'Cessna_Exterior_Body_MAT_0001': 'pr-blades',
+      'Cessna_Exterior_Body_MAT_0002': 'wg-leading-edge',
+      'Cessna_Exterior_Body_MAT_0003': 'wg-strut',
+      'Cessna_Exterior_Body_MAT_0004': 'wg-leading-edge',
+      'Cessna_Exterior_Body_MAT_0005': 'wg-strut',
+      'Cessna_Exterior_Body_MAT_0006': 'af-cabin-frame',
+      'Cessna_Exterior_Body_MAT_0007': 'af-tailcone',
+      'Cessna_Exterior_Body_MAT_0008': 'em-rudder',
+      'Cessna_Exterior_Body_MAT_0009': 'lt-nav-strobe',
+      'Cessna_Exterior_Body_MAT_0010': 'em-hstab',
+      'Cessna_Exterior_Body_MAT_0011': 'em-hstab',
+      'Cessna_Exterior_Body_MAT_0012': 'em-elevator',
+      'Cessna_Exterior_Body_MAT_0013': 'em-elevator',
+      'Cessna_Exterior_Body_MAT_0014': 'wg-aileron',
+      'Cessna_Exterior_Body_MAT_0015': 'wg-aileron',
+      'Cessna_Exterior_Body_MAT_0016': 'wg-flap',
+      'Cessna_Exterior_Body_MAT_0017': 'wg-flap',
+      'Cessna_Exterior_Body_MAT_0018': 'af-tailcone',
+      'Cessna_Exterior_Body_MAT_0019': 'lg-nose-strut',
+      'Cessna_Exterior_Body_MAT_0020': 'lg-main-spring',
+      'Cessna_Exterior_Body_MAT_0021': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0022': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0023': 'lg-wheels-tires',
+      'Cessna_Exterior_Body_MAT_0024': 'pr-spinner',
+      'Cessna_Exterior_Body_MAT_0025': 'lt-nav-strobe',
+      'Cessna_Exterior_Body_MAT_0026': 'lt-nav-strobe'
     };
-    if (exact[name]) return exact[name];
-    // Strip trailing duplicate suffix from Sketchfab mesh nodes (e.g. *_Body_MAT_0)
-    for (const key of Object.keys(exact)) {
-      if (name.startsWith(key + '_') || name.startsWith(key + '.')) return exact[key];
+    if (exact[cleanName]) return exact[cleanName];
+    // Match child mesh nodes like Cessna_Exterior_Body_MAT_0001_Body_MAT_0 (longest key first)
+    const keys = Object.keys(exact).sort((a, b) => b.length - a.length);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (cleanName.startsWith(k + '_')) return exact[k];
     }
     const n = name.toLowerCase();
     if (n.includes('seatbelt')) return 'cb-seatbelts';
@@ -1937,44 +1951,46 @@ window.Cessna3DViewer = (function () {
         modelBounds = new THREE.Box3().setFromObject(modelRoot);
         modelBounds.getSize(modelSize);
 
-        // Propeller spin pivot (supports both cessna172.glb blades+spinner and legacy cessna_whole_body.glb)
-        if (modelNodes['Cessna_Exterior_Body_MAT_0.001']) {
-          setupPropellerSpin(
-            modelNodes['Cessna_Exterior_Body_MAT_0.001'],
-            modelNodes['Cessna_Exterior_Body_MAT_0.024'] ? [modelNodes['Cessna_Exterior_Body_MAT_0.024']] : []
-          );
+        // Propeller spin pivot (supports sanitized GLTFLoader names for cessna172.glb + legacy cessna_whole_body.glb)
+        const c172Blades = findModelNode('Cessna_Exterior_Body_MAT_0.001');
+        const c172Spinner = findModelNode('Cessna_Exterior_Body_MAT_0.024');
+        if (c172Blades) {
+          setupPropellerSpin(c172Blades, c172Spinner ? [c172Spinner] : []);
+          console.info('[Cessna3DViewer] Propeller pivot ready:', c172Blades.name, c172Spinner ? c172Spinner.name : '(no spinner)');
         } else if (modelNodes['Propeller-1']) {
           setupPropellerSpin(modelNodes['Propeller-1']);
+        } else {
+          console.warn('[Cessna3DViewer] Propeller node not found:', Object.keys(modelNodes).filter((k) => k.includes('001') || k.toLowerCase().includes('prop')));
         }
 
         // Save world-space Exploded View offsets for cessna172.glb sub-assemblies
         if (modelNodes['Cessna_Exterior']) {
           const explodeMap = [
             [propSpinPivot, 0, 0, 2.8],
-            [modelNodes['Cessna_Exterior_Glass_MAT_0'], 0, 1.35, 0.45],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.002'], 2.4, 0.85, 0],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.003'], 1.65, -0.55, 0.15],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.004'], -2.4, 0.85, 0],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.005'], -1.65, -0.55, 0.15],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.007'], 0, 0.2, -1.6],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.008'], 0, 1.4, -2.5],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.009'], 0, 2.2, -2.5],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.010'], 1.3, 0.2, -2.0],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.011'], -1.3, 0.2, -2.0],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.012'], -1.3, 0.2, -2.9],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.013'], 1.3, 0.2, -2.9],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.014'], 2.8, 0.65, -1.2],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.015'], -2.8, 0.65, -1.2],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.016'], 1.45, 0.55, -1.25],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.017'], -1.45, 0.55, -1.25],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.018'], 0, 0.75, -1.4],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.019'], 0, -0.95, 0.9],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.020'], 0, -1.0, -0.15],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.021'], 0, -1.65, 1.15],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.022'], 1.3, -1.65, -0.25],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.023'], -1.3, -1.65, -0.25],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.025'], 3.25, 0.85, 0],
-            [modelNodes['Cessna_Exterior_Body_MAT_0.026'], -3.25, 0.85, 0]
+            [findModelNode('Cessna_Exterior_Glass_MAT_0'), 0, 1.35, 0.45],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.002'), 2.4, 0.85, 0],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.003'), 1.65, -0.55, 0.15],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.004'), -2.4, 0.85, 0],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.005'), -1.65, -0.55, 0.15],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.007'), 0, 0.2, -1.6],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.008'), 0, 1.4, -2.5],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.009'), 0, 2.2, -2.5],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.010'), 1.3, 0.2, -2.0],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.011'), -1.3, 0.2, -2.0],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.012'), -1.3, 0.2, -2.9],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.013'), 1.3, 0.2, -2.9],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.014'), 2.8, 0.65, -1.2],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.015'), -2.8, 0.65, -1.2],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.016'), 1.45, 0.55, -1.25],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.017'), -1.45, 0.55, -1.25],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.018'), 0, 0.75, -1.4],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.019'), 0, -0.95, 0.9],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.020'), 0, -1.0, -0.15],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.021'), 0, -1.65, 1.15],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.022'), 1.3, -1.65, -0.25],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.023'), -1.3, -1.65, -0.25],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.025'), 3.25, 0.85, 0],
+            [findModelNode('Cessna_Exterior_Body_MAT_0.026'), -3.25, 0.85, 0]
           ];
           explodeMap.forEach(([node, dx, dy, dz]) => {
             if (!node) return;

@@ -25,9 +25,9 @@ window.Cessna3DViewer = (function () {
   let state = {
     activeModel: 'whole', // 'whole' | 'engine' | 'gear' | 'cockpit'
     preset: 'iso',
-    hotspotsVisible: true,
+    hotspotsVisible: false,
     showAllPins: false,
-    gridVisible: true,
+    gridVisible: false,
     propSpinning: true,
     autoRotate: false,
     xrayMode: false,
@@ -582,6 +582,8 @@ window.Cessna3DViewer = (function () {
     });
 
     if (els.toggleHotspots) {
+      setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);
+      if (els.hotspotLayer) els.hotspotLayer.classList.toggle('hidden', !state.hotspotsVisible);
       els.toggleHotspots.addEventListener('click', () => {
         state.hotspotsVisible = !state.hotspotsVisible;
         setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);

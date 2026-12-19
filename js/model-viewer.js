@@ -1016,13 +1016,103 @@ window.Cessna3DViewer = (function () {
           }
         });
 
+        // Add missing Cessna 172 tricycle landing gear & hydraulic brake parts around landing_gear_ni_dave.glb
+        const addMissingGearPart = (mesh, partId, worldPos, worldExplode) => {
+          mesh.position.copy(worldPos);
+          mesh.userData.partId = partId;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          root.add(mesh);
+          clickables.push(mesh);
+          if (!hotspotMap.has(partId)) {
+            hotspotMap.set(partId, { partId, pos: worldPos.clone() });
+          }
+          explodeItems.push({
+            obj: mesh,
+            base: mesh.position.clone(),
+            offset: worldExplode.clone()
+          });
+        };
+
+        const gearLegMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5, roughness: 0.35 });
+        const tireRubberMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+        const wheelRimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+        const brakeRotorMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.28 });
+        const brakeCalMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.3 });
+        const hydLineMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.65, roughness: 0.35 });
+
+        // Nose Shimmy Dampener across steering strut
+        const shimmy = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 14), brakeCalMat);
+        shimmy.rotation.z = Math.PI / 2;
+        addMissingGearPart(shimmy, 'lg-shimmy-damper', new THREE.Vector3(0.28, 1.55, 0.42), new THREE.Vector3(1.1, 0.35, 1.15));
+
+        // Brake Master Cylinders (forward cabin toe-pedal bar)
+        const masterCyl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.28, 0.34), brakeCalMat);
+        addMissingGearPart(masterCyl, 'hy-master-cyl', new THREE.Vector3(0, 3.65, -0.75), new THREE.Vector3(0, 1.45, -0.6));
+
+        // Left & Right Spring-Steel Main Gear Legs + Main Wheels + Brake Discs + Calipers + Hydraulic Lines
+        const mainZ = -2.45;
+        [-1, 1].forEach((side) => {
+          const legCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.72, 2.75, mainZ),
+            new THREE.Vector3(side * 1.65, 1.65, mainZ),
+            new THREE.Vector3(side * 2.55, 0.68, mainZ)
+          ]);
+          const legMesh = new THREE.Mesh(new THREE.TubeGeometry(legCurve, 20, 0.11, 12, false), gearLegMat);
+          legMesh.userData.partId = 'lg-main-spring';
+          legMesh.castShadow = true;
+          root.add(legMesh);
+          clickables.push(legMesh);
+          explodeItems.push({ obj: legMesh, base: legMesh.position.clone(), offset: new THREE.Vector3(side * 0.55, 0.4, -0.8) });
+          if (side === -1 && !hotspotMap.has('lg-main-spring')) {
+            hotspotMap.set('lg-main-spring', { partId: 'lg-main-spring', pos: new THREE.Vector3(-1.65, 1.75, mainZ) });
+          }
+
+          const lineCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.68, 2.78, mainZ + 0.12),
+            new THREE.Vector3(side * 1.58, 1.7, mainZ + 0.14),
+            new THREE.Vector3(side * 2.48, 0.75, mainZ + 0.14)
+          ]);
+          const lineMesh = new THREE.Mesh(new THREE.TubeGeometry(lineCurve, 20, 0.032, 8, false), hydLineMat);
+          lineMesh.userData.partId = 'hy-lines';
+          root.add(lineMesh);
+          clickables.push(lineMesh);
+          explodeItems.push({ obj: lineMesh, base: lineMesh.position.clone(), offset: new THREE.Vector3(side * 0.75, 0.7, -0.4) });
+          if (side === 1 && !hotspotMap.has('hy-lines')) {
+            hotspotMap.set('hy-lines', { partId: 'hy-lines', pos: new THREE.Vector3(1.62, 1.85, mainZ + 0.2) });
+          }
+
+          // Main Wheel & Tire
+          const mwGroup = new THREE.Group();
+          const tire = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.20, 18, 32), tireRubberMat);
+          tire.rotation.y = Math.PI / 2;
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.26, 20), wheelRimMat);
+          rim.rotation.z = Math.PI / 2;
+          mwGroup.add(tire, rim);
+          mwGroup.traverse((c) => { if (c.isMesh) { c.userData.partId = 'lg-wheels-tires'; c.castShadow = true; clickables.push(c); } });
+          addMissingGearPart(mwGroup, 'lg-wheels-tires', new THREE.Vector3(side * 2.8, 0.72, mainZ), new THREE.Vector3(side * 2.1, -0.1, -1.1));
+
+          // Steel Brake Rotor Disc
+          const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.05, 24), brakeRotorMat);
+          rotor.rotation.z = Math.PI / 2;
+          addMissingGearPart(rotor, 'hy-disc', new THREE.Vector3(side * 2.54, 0.72, mainZ), new THREE.Vector3(side * 1.4, -0.1, -1.1));
+
+          // Red Brake Caliper
+          const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.30, 0.30), brakeCalMat);
+          addMissingGearPart(caliper, 'hy-caliper', new THREE.Vector3(side * 2.5, 0.88, mainZ + 0.22), new THREE.Vector3(side * 1.25, 0.55, -0.35));
+        });
+
+        // Pull camera slightly back to frame the full tricycle gear + main legs
+        const fullBox = new THREE.Box3().setFromObject(root);
+        const fullCenter = fullBox.getCenter(new THREE.Vector3());
+
         subModels.gear = {
           root,
           clickables,
           hotspots: Array.from(hotspotMap.values()),
           defaultCamera: {
-            pos: new THREE.Vector3(normCenter.x - 4.8, normCenter.y + 1.6, normCenter.z + 5.2),
-            target: normCenter.clone()
+            pos: new THREE.Vector3(fullCenter.x - 6.8, fullCenter.y + 2.8, fullCenter.z + 7.2),
+            target: fullCenter.clone()
           },
           update() {},
           setExplode(e) {

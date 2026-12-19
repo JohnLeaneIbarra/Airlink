@@ -51,7 +51,6 @@ window.Cessna3DViewer = (function () {
   let modelNodes = {};
   let propellerNode = null;
   let propSpinPivot = null;
-  let propBlurDisc = null;
   let propRpm = 0; // 0..1 smooth spool-up / coast-down inertia
   let gridHelper = null;
   let hangarGroup = null;
@@ -1910,7 +1909,6 @@ window.Cessna3DViewer = (function () {
         landingLightMeshes = [];
         propellerNode = null;
         propSpinPivot = null;
-        propBlurDisc = null;
         propRpm = state.propSpinning ? 0.25 : 0;
 
         const raw = gltf.scene;
@@ -2378,97 +2376,12 @@ window.Cessna3DViewer = (function () {
     eng.add(tag(muffler, 'ei-exhaust-muffler'));
   }
 
-  function createPropBlurTexture() {
-    const size = 512;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    const cx = size / 2;
-    const cy = size / 2;
-    const maxR = size * 0.49;
-
-    // 1. Subtle continuous air-disc ring wash
-    const wash = ctx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR);
-    wash.addColorStop(0.0, 'rgba(203, 213, 225, 0)');
-    wash.addColorStop(0.22, 'rgba(30, 41, 59, 0.24)');
-    wash.addColorStop(0.76, 'rgba(15, 23, 42, 0.28)');
-    wash.addColorStop(0.89, 'rgba(226, 232, 240, 0.14)');
-    wash.addColorStop(1.0, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = wash;
-    ctx.beginPath();
-    ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 2. Two opposing swept motion-blur blade fans with metallic sheen
-    for (let b = 0; b < 2; b++) {
-      const baseAngle = b * Math.PI;
-      const steps = 26;
-      for (let i = 0; i < steps; i++) {
-        const f = i / (steps - 1);
-        const alpha = (1 - f) * 0.22;
-        const spread = f * 1.18;
-        const a0 = baseAngle - spread;
-        const a1 = baseAngle - spread + 0.09;
-        ctx.fillStyle = `rgba(15, 23, 42, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, maxR * 0.98, a0, a1);
-        ctx.closePath();
-        ctx.fill();
-      }
-      // Bright cool-white specular sweep streak (catches hangar fluorescent glow)
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const sheen = ctx.createRadialGradient(cx, cy, maxR * 0.18, cx, cy, maxR * 0.95);
-      sheen.addColorStop(0, 'rgba(186, 230, 253, 0)');
-      sheen.addColorStop(0.55, 'rgba(226, 232, 240, 0.18)');
-      sheen.addColorStop(1, 'rgba(186, 230, 253, 0)');
-      ctx.fillStyle = sheen;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, maxR * 0.96, baseAngle - 0.16, baseAngle + 0.14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 3. Crisp Cessna safety warning tip stripes (yellow/amber + white)
-    const drawRing = (rFrac, width, color) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.arc(cx, cy, maxR * rFrac, 0, Math.PI * 2);
-      ctx.stroke();
-    };
-    drawRing(0.955, 6, 'rgba(250, 204, 21, 0.72)');
-    drawRing(0.915, 4, 'rgba(248, 250, 252, 0.58)');
-    drawRing(0.885, 3, 'rgba(239, 68, 68, 0.32)');
-
-    // 4. Cut soft transparent hole in the center so the 3D spinner stays razor-sharp
-    ctx.globalCompositeOperation = 'destination-out';
-    const hole = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 0.21);
-    hole.addColorStop(0, 'rgba(0, 0, 0, 1)');
-    hole.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = hole;
-    ctx.beginPath();
-    ctx.arc(cx, cy, maxR * 0.21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    return tex;
-  }
-
   function setupPropellerSpin(propNode, extraNodes = []) {
     propellerNode = propNode;
     const parent = propNode.parent;
     if (!parent) return;
 
     const propBox = new THREE.Box3().setFromObject(propNode);
-    const propSize = propBox.getSize(new THREE.Vector3());
     const propCenterWorld = propBox.getCenter(new THREE.Vector3());
     const propCenterLocal = parent.worldToLocal(propCenterWorld.clone());
 
@@ -2480,28 +2393,6 @@ window.Cessna3DViewer = (function () {
     extraNodes.forEach((n) => {
       if (n && n !== propNode) propSpinPivot.attach(n);
     });
-
-    // Attach stylish radial motion-blur prop disc sized accurately to the 3D blade tips
-    propSpinPivot.updateMatrixWorld(true);
-    const ws = new THREE.Vector3();
-    propSpinPivot.getWorldScale(ws);
-    const worldRadius = Math.max(propSize.x, propSize.y) * 0.505;
-    const localRadius = worldRadius / (Math.max(Math.abs(ws.x), Math.abs(ws.y)) || 1);
-
-    const blurMat = new THREE.MeshBasicMaterial({
-      map: createPropBlurTexture(),
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-    propBlurDisc = new THREE.Mesh(new THREE.CircleGeometry(localRadius, 48), blurMat);
-    propBlurDisc.name = 'PropellerBlurDisc';
-    propBlurDisc.castShadow = false;
-    propBlurDisc.receiveShadow = false;
-    propBlurDisc.raycast = () => {}; // never block clicking the nose/spinner/engine
-    propBlurDisc.visible = false;
-    propSpinPivot.add(propBlurDisc);
   }
 
   function showLoading(show, text = '', pct = 0) {
@@ -2936,33 +2827,29 @@ window.Cessna3DViewer = (function () {
       }
     }
 
-    // Realistic propeller spool-up / coast-down inertia & dynamic motion-blur disc
+    // Smooth propeller spool-up / coast-down inertia (no blur ring overlay)
     if (state.activeModel === 'whole' && propSpinPivot) {
       const targetRpm = state.propSpinning ? 1 : 0;
-      const rampRate = state.propSpinning ? 0.9 : 0.7; // gentle standby spool-up / coast-down
+      const rampRate = state.propSpinning ? 1.2 : 0.85; // gentle spool-up, smooth coast-down
       propRpm += (targetRpm - propRpm) * Math.min(1, dt * rampRate);
       if (!state.propSpinning && propRpm < 0.002) propRpm = 0;
 
       if (propRpm > 0) {
-        // Calm ground-idle / standby rotation (~17 RPM visual) so blades & spinner stay clear
-        const speed = 0.35 + 1.45 * propRpm * propRpm;
+        // Keep the smooth ~1 rev/sec speed with crisp unobstructed 3D blades & spinner
+        const speed = 0.9 + 5.6 * propRpm * propRpm;
         propSpinPivot.rotation.z += dt * speed;
         movedGeometry = true;
         frameDirty = true;
       }
-
-      if (propBlurDisc) {
-        propBlurDisc.visible = false; // no high-speed blur disc on ground standby
-      }
     }
 
-    // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons synced to standby idle
+    // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons synced to prop RPM
     if (state.activeModel === 'whole' && propRpm > 0.002 && (state.xrayMode || state.explodeAmount > 0.05)) {
-      if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 1.6 * propRpm;
-      if (engineCamshaft) engineCamshaft.rotation.z += dt * 0.8 * propRpm;
+      if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 3.8 * propRpm;
+      if (engineCamshaft) engineCamshaft.rotation.z += dt * 1.9 * propRpm;
       for (let i = 0; i < enginePistons.length; i++) {
         const p = enginePistons[i];
-        p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * (1.2 + 1.4 * propRpm) + p.phase));
+        p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * (2.2 + 3.5 * propRpm) + p.phase));
       }
       movedGeometry = true;
       frameDirty = true;

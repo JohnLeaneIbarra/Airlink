@@ -235,7 +235,7 @@ button:active:not(:disabled) {
   opacity: 1;
   border-top-color: #facc15;
   border-bottom-color: #facc15;
-  animation: propBtnSpin 3.2s linear infinite;
+  animation: propBtnSpin 1.25s linear infinite;
 }
 
 @keyframes propBtnSpin {

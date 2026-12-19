@@ -1609,10 +1609,10 @@ window.Cessna3DViewer = (function () {
           const label = document.createElement('div');
           label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
           label.innerHTML = `
-            <div class="px-3 py-1.5 rounded-lg bg-slate-950/95 border border-amber-400 text-white text-[11px] font-bold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5">
+            <div class="px-3 py-1.5 rounded-lg bg-slate-950 border-2 border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.5)] flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
               <span>${part.name}</span>
-              <span class="text-[9px] font-mono px-1 py-0.5 rounded bg-amber-400/20 text-amber-300">${category.ata}</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200">${category.ata}</span>
             </div>
             <div class="w-0.5 h-4 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></div>
           `;
@@ -1668,10 +1668,10 @@ window.Cessna3DViewer = (function () {
         const label = document.createElement('div');
         label.className = 'flex flex-col items-center -translate-x-1/2 left-1/2 relative -mt-[58px] pointer-events-none';
         label.innerHTML = `
-          <div class="px-3 py-1.5 rounded-lg bg-slate-950/95 border border-amber-400 text-white text-[11px] font-bold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.45)] flex items-center gap-1.5">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-950 border-2 border-amber-400 text-white text-xs font-extrabold whitespace-nowrap shadow-[0_0_20px_rgba(251,191,36,0.5)] flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
             <span>${part.name}</span>
-            <span class="text-[9px] font-mono px-1 py-0.5 rounded bg-amber-400/20 text-amber-300">${category.ata}</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200">${category.ata}</span>
           </div>
           <div class="w-0.5 h-4 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></div>
         `;

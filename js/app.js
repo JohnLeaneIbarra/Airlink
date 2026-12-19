@@ -312,14 +312,14 @@
               <h3 class="text-[15px] font-bold text-slate-900 leading-snug">${cat.title}</h3>
               ${isComplete ? '<span class="shrink-0 w-5 h-5 rounded-full bg-amt-600 text-white flex items-center justify-center text-[10px] font-bold" title="Completed">&#10003;</span>' : ''}
             </div>
-            <p class="text-[11px] font-semibold text-amt-700/80 mt-0.5">${cat.ata}</p>
+            <p class="text-xs font-bold text-amt-700 mt-0.5">${cat.ata}</p>
           </div>
         </div>
         <div class="mt-4 w-full">
-          <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
             <div class="h-full bg-amt-600 ${catPct > 0 ? 'progress-shimmer' : ''} rounded-full transition-all duration-500" style="width: ${catPct}%"></div>
           </div>
-          <div class="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div class="mt-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-700">
             <span>${done}/${total} COMPLETED</span>
             <span class="text-amt-700">${catPct}%</span>
           </div>

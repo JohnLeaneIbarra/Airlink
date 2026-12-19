@@ -2939,36 +2939,30 @@ window.Cessna3DViewer = (function () {
     // Realistic propeller spool-up / coast-down inertia & dynamic motion-blur disc
     if (state.activeModel === 'whole' && propSpinPivot) {
       const targetRpm = state.propSpinning ? 1 : 0;
-      const rampRate = state.propSpinning ? 1.2 : 0.85; // gentle spool-up, smooth coast-down
+      const rampRate = state.propSpinning ? 0.9 : 0.7; // gentle standby spool-up / coast-down
       propRpm += (targetRpm - propRpm) * Math.min(1, dt * rampRate);
       if (!state.propSpinning && propRpm < 0.002) propRpm = 0;
 
       if (propRpm > 0) {
-        // Smooth, clearly readable inspection spin (~1 rev/sec at full speed)
-        const speed = 0.9 + 5.6 * propRpm * propRpm;
+        // Calm ground-idle / standby rotation (~17 RPM visual) so blades & spinner stay clear
+        const speed = 0.35 + 1.45 * propRpm * propRpm;
         propSpinPivot.rotation.z += dt * speed;
         movedGeometry = true;
         frameDirty = true;
       }
 
       if (propBlurDisc) {
-        const blurAmt = Math.max(0, Math.min(1, (propRpm - 0.25) / 0.55));
-        propBlurDisc.visible = blurAmt > 0.01;
-        if (propBlurDisc.visible) {
-          propBlurDisc.material.opacity = blurAmt * blurAmt * 0.46;
-          // Gentle counter-phase shimmer around the visible blades
-          propBlurDisc.rotation.z += dt * (1.2 + 4.5 * propRpm);
-        }
+        propBlurDisc.visible = false; // no high-speed blur disc on ground standby
       }
     }
 
-    // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons synced to prop RPM
+    // Animate H-O-4 Engine Crankshaft, Camshaft (0.5x), and Reciprocating Pistons synced to standby idle
     if (state.activeModel === 'whole' && propRpm > 0.002 && (state.xrayMode || state.explodeAmount > 0.05)) {
-      if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 3.8 * propRpm;
-      if (engineCamshaft) engineCamshaft.rotation.z += dt * 1.9 * propRpm;
+      if (engineCrankshaft) engineCrankshaft.rotation.z += dt * 1.6 * propRpm;
+      if (engineCamshaft) engineCamshaft.rotation.z += dt * 0.8 * propRpm;
       for (let i = 0; i < enginePistons.length; i++) {
         const p = enginePistons[i];
-        p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * (2.2 + 3.5 * propRpm) + p.phase));
+        p.mesh.position.x = p.side * (0.24 + 0.055 * Math.sin(t * (1.2 + 1.4 * propRpm) + p.phase));
       }
       movedGeometry = true;
       frameDirty = true;

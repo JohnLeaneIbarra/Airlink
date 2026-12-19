@@ -187,27 +187,26 @@ window.Cessna3DViewer = (function () {
     rimLight.position.set(-10, 6, -12);
     scene.add(rimLight);
 
-    // Subtle hangar atmospheric depth
-    scene.fog = new THREE.FogExp2(0x16221c, 0.014);
-
-    // Hangar / Blueprint floor grid at y = 0 (subtle overlay on top of epoxy hangar floor)
+    // Transparent background lets the real hangar photo (`assets/images/hangar-bg.jpg`) show through
     gridHelper = new THREE.GridHelper(22, 22, 0x4ade80, 0x1f5c39);
     gridHelper.position.y = 0.008;
     gridHelper.material.opacity = 0.22;
     gridHelper.material.transparent = true;
+    gridHelper.visible = false;
     scene.add(gridHelper);
+    state.gridVisible = false;
+    if (els.toggleGrid) {
+      setToggleStyle(els.toggleGrid, false, 'Grid: OFF');
+    }
 
     const shadowPlane = new THREE.Mesh(
       new THREE.CircleGeometry(14, 48),
-      new THREE.ShadowMaterial({ opacity: 0.42 })
+      new THREE.ShadowMaterial({ opacity: 0.48 })
     );
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = 0.004;
+    shadowPlane.position.y = 0.001;
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
-
-    // Procedural 3D Aviation Hangar environment around the aircraft
-    buildAviationHangar();
 
     // Active part 3D beacon marker + glowing floating pointer arrow
     beaconMesh = new THREE.Mesh(
@@ -609,8 +608,8 @@ window.Cessna3DViewer = (function () {
         setToggleStyle(els.toggleGrid, state.gridVisible, `Grid: ${state.gridVisible ? 'ON' : 'OFF'}`);
         if (gridHelper) gridHelper.visible = state.gridVisible;
         if (els.stage) {
+          els.stage.classList.toggle('hangar-bg', !state.gridVisible);
           els.stage.classList.toggle('blueprint-grid', state.gridVisible);
-          els.stage.classList.toggle('bg-slate-950', !state.gridVisible);
         }
       });
     }

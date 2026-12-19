@@ -35,6 +35,17 @@ body {
   }
 }
 
+/* Real hangar photo backdrop for the 3D Explorer viewport */
+.hangar-bg {
+  background-color: #11181c;
+  background-image:
+    radial-gradient(circle at 50% 55%, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.42) 100%),
+    url('../assets/images/hangar-bg.jpg');
+  background-size: cover, cover;
+  background-position: center, center 62%;
+  background-repeat: no-repeat;
+}
+
 /* Blueprint grid for the 3D Cessna 172 viewport */
 .blueprint-grid {
   background-color: #0e2418;

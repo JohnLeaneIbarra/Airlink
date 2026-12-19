@@ -500,6 +500,16 @@ window.Cessna3DViewer = (function () {
     }
   }
 
+  function computeLocalOffset(obj, worldOffsetVec) {
+    if (!obj || !obj.parent) return worldOffsetVec.clone();
+    obj.parent.updateMatrixWorld(true);
+    const currentWorld = new THREE.Vector3();
+    obj.getWorldPosition(currentWorld);
+    const targetWorld = currentWorld.clone().add(worldOffsetVec);
+    const targetLocal = obj.parent.worldToLocal(targetWorld);
+    return targetLocal.sub(obj.position);
+  }
+
   function setActiveModel(mode) {
     if (!['whole', 'engine', 'gear', 'cockpit'].includes(mode)) return;
     state.activeModel = mode;
@@ -518,8 +528,8 @@ window.Cessna3DViewer = (function () {
       sm.root.visible = key === mode;
       sm.setExplode(key === mode ? state.explodeAmount : 0);
     });
-    if (mode !== 'whole') {
-      setExplodeAmount(state.explodeAmount);
+    if (mode === 'whole') {
+      applyWholePlaneExplode(state.explodeAmount);
     }
 
     if (beaconMesh) beaconMesh.visible = false;
@@ -859,12 +869,13 @@ window.Cessna3DViewer = (function () {
 
               const worldOffset = (matchedKey && explodeOffsetMap[matchedKey])
                 ? explodeOffsetMap[matchedKey].clone()
-                : mCenter.clone().sub(normCenter).normalize().multiplyScalar(0.6);
+                : mCenter.clone().sub(normCenter).normalize().multiplyScalar(0.8);
 
+              // Convert true world-space direction into the mesh parent's rotated local space
               explodeItems.push({
                 obj,
                 base: obj.position.clone(),
-                offset: worldOffset.multiplyScalar(1 / scale)
+                offset: computeLocalOffset(obj, worldOffset)
               });
             }
           }
@@ -996,19 +1007,15 @@ window.Cessna3DViewer = (function () {
                 hotspotMap.set(partId, { partId, pos: mCenter.clone() });
               }
 
-              // Prepare wide radial exploded view offset so every engine part is clearly visible
+              // True world-space radial explode offset converted accurately into parent local space
               const dir = mCenter.clone().sub(normCenter);
               if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
-              dir.normalize().multiplyScalar(3.4);
-              // Convert world offset to local parent space
-              const parent = obj.parent;
-              if (parent) {
-                explodeItems.push({
-                  obj,
-                  base: obj.position.clone(),
-                  offset: dir.multiplyScalar(1 / scale)
-                });
-              }
+              const worldOffset = dir.normalize().multiplyScalar(2.35);
+              explodeItems.push({
+                obj,
+                base: obj.position.clone(),
+                offset: computeLocalOffset(obj, worldOffset)
+              });
             }
           }
         });
@@ -1063,6 +1070,27 @@ window.Cessna3DViewer = (function () {
     );
   }
 
+  function applyWholePlaneExplode(e) {
+    const applyOffset = (node, dx, dy, dz) => {
+      if (!node || !basePositions.has(node)) return;
+      const b = basePositions.get(node);
+      node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
+    };
+
+    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 3.0);
+    applyOffset(modelNodes['wheel 1-3'], 0, -1.5, 1.35);
+    applyOffset(modelNodes['wheel 2-1'], 2.4, -1.5, -0.3);
+    applyOffset(modelNodes['wheel 2-2'], -2.4, -1.5, -0.3);
+
+    if (internalPartsGroup) {
+      internalPartsGroup.visible = state.xrayMode || e > 0.05;
+      internalPartsGroup.position.set(0, e * 2.4, 0);
+    }
+    if (externalDetailsGroup) {
+      externalDetailsGroup.position.set(0, e * 0.85, 0);
+    }
+  }
+
   function setExplodeAmount(amount) {
     state.explodeAmount = Math.max(0, Math.min(1, amount));
     if (els.explodeLabel) {
@@ -1074,25 +1102,7 @@ window.Cessna3DViewer = (function () {
       return;
     }
 
-    const e = state.explodeAmount;
-    const applyOffset = (node, dx, dy, dz) => {
-      if (!node || !basePositions.has(node)) return;
-      const b = basePositions.get(node);
-      node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
-    };
-
-    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 3.4);
-    applyOffset(modelNodes['wheel 1-3'], 0, -1.6, 1.5);
-    applyOffset(modelNodes['wheel 2-1'], 2.6, -1.6, -0.35);
-    applyOffset(modelNodes['wheel 2-2'], -2.6, -1.6, -0.35);
-
-    if (internalPartsGroup) {
-      internalPartsGroup.visible = state.xrayMode || e > 0.05;
-      internalPartsGroup.position.set(0, e * 2.6, 0);
-    }
-    if (externalDetailsGroup) {
-      externalDetailsGroup.position.set(0, e * 0.85, 0);
-    }
+    applyWholePlaneExplode(state.explodeAmount);
   }
 
   function updateLightsVisibility() {
@@ -1691,6 +1701,11 @@ window.Cessna3DViewer = (function () {
 
     for (let i = 0; i < hotspotItems.length; i++) {
       const item = hotspotItems[i];
+      // Keep the selected pin locked to the live moved mesh in Exploded View
+      if (item.part.id === state.activePartId && activeTrackedMesh) {
+        const live = getActiveMarkerWorldPos();
+        if (live) item.worldPos.copy(live);
+      }
       projected.copy(item.worldPos).project(camera);
       if (projected.z > 1 || projected.z < -1) {
         item.el.style.display = 'none';

@@ -52,6 +52,7 @@ window.Cessna3DViewer = (function () {
   let propellerNode = null;
   let propSpinPivot = null;
   let gridHelper = null;
+  let hangarGroup = null;
   let beaconMesh = null;
   let beaconRing = null;
   let pointerArrowGroup = null;
@@ -186,21 +187,27 @@ window.Cessna3DViewer = (function () {
     rimLight.position.set(-10, 6, -12);
     scene.add(rimLight);
 
-    // Hangar / Blueprint floor grid at y = 0
+    // Subtle hangar atmospheric depth
+    scene.fog = new THREE.FogExp2(0x16221c, 0.014);
+
+    // Hangar / Blueprint floor grid at y = 0 (subtle overlay on top of epoxy hangar floor)
     gridHelper = new THREE.GridHelper(22, 22, 0x4ade80, 0x1f5c39);
-    gridHelper.position.y = 0;
-    gridHelper.material.opacity = 0.45;
+    gridHelper.position.y = 0.008;
+    gridHelper.material.opacity = 0.22;
     gridHelper.material.transparent = true;
     scene.add(gridHelper);
 
     const shadowPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(11, 48),
-      new THREE.ShadowMaterial({ opacity: 0.35 })
+      new THREE.CircleGeometry(14, 48),
+      new THREE.ShadowMaterial({ opacity: 0.42 })
     );
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = 0.001;
+    shadowPlane.position.y = 0.004;
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
+
+    // Procedural 3D Aviation Hangar environment around the aircraft
+    buildAviationHangar();
 
     // Active part 3D beacon marker + glowing floating pointer arrow
     beaconMesh = new THREE.Mesh(
@@ -322,6 +329,205 @@ window.Cessna3DViewer = (function () {
     const ro = new ResizeObserver(() => handleResize());
     ro.observe(els.stage);
     window.addEventListener('resize', handleResize);
+  }
+
+  /**
+   * Builds a clean, realistic 3D aviation hangar backdrop around the aircraft.
+   * Walls use inward-facing FrontSide geometry so zooming far out or using the Top
+   * camera preset never gets blocked by a wall or roof truss.
+   */
+  function buildAviationHangar() {
+    hangarGroup = new THREE.Group();
+    hangarGroup.name = 'AviationHangarBackdrop';
+
+    const W = 28; // hangar width (X)
+    const D = 26; // hangar depth (Z)
+    const H = 8.4; // side wall height (Y)
+
+    // 1. Polished epoxy concrete hangar floor
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x1f2933,
+      roughness: 0.42,
+      metalness: 0.18
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 4, D + 4), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.01;
+    floor.receiveShadow = true;
+    hangarGroup.add(floor);
+
+    // 2. Painted yellow safety taxi centerline & parking T-stop markings
+    const yellowPaint = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 });
+    const whitePaint = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.45 });
+
+    const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(0.18, D - 2), yellowPaint);
+    centerLine.rotation.x = -Math.PI / 2;
+    centerLine.position.set(0, 0.002, 0);
+    hangarGroup.add(centerLine);
+
+    // Nose wheel stop bar ("T" line)
+    const stopBar = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.22), yellowPaint);
+    stopBar.rotation.x = -Math.PI / 2;
+    stopBar.position.set(0, 0.0025, 3.05);
+    hangarGroup.add(stopBar);
+
+    // Main gear parking bay border box
+    const bayBoxMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55 });
+    [-6.6, 6.6].forEach((bx) => {
+      const sideLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 11.5), bayBoxMat);
+      sideLine.rotation.x = -Math.PI / 2;
+      sideLine.position.set(bx, 0.002, -0.4);
+      hangarGroup.add(sideLine);
+    });
+    [-6.15, 5.35].forEach((bz) => {
+      const endLine = new THREE.Mesh(new THREE.PlaneGeometry(13.34, 0.14), bayBoxMat);
+      endLine.rotation.x = -Math.PI / 2;
+      endLine.position.set(0, 0.002, bz);
+      hangarGroup.add(endLine);
+    });
+
+    // Subtle hazard chevrons inside back wall base
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, 0.14), whitePaint);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(0, 0.002, -D / 2 + 1.2);
+    hangarGroup.add(stripe);
+
+    // 3. Inward-facing steel walls (FrontSide only = auto-transparent when orbited outside!)
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x26323c,
+      roughness: 0.72,
+      metalness: 0.35,
+      side: THREE.FrontSide
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x16521f, roughness: 0.55, metalness: 0.25 });
+    const windowMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.FrontSide
+    });
+
+    // Back wall (-Z, faces +Z inward)
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat);
+    backWall.position.set(0, H / 2, -D / 2);
+    hangarGroup.add(backWall);
+
+    // Lower green wainscot band along back wall
+    const backBand = new THREE.Mesh(new THREE.BoxGeometry(W, 1.8, 0.14), trimMat);
+    backBand.position.set(0, 0.9, -D / 2 + 0.08);
+    hangarGroup.add(backBand);
+
+    // Daylight clerestory window strip near top of back wall
+    const backWindow = new THREE.Mesh(new THREE.PlaneGeometry(W - 4, 1.5), windowMat);
+    backWindow.position.set(0, H - 1.5, -D / 2 + 0.06);
+    hangarGroup.add(backWindow);
+
+    // Recessed hangar door frame panel on back wall
+    const doorFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(16.5, 5.2, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x1b242c, roughness: 0.65, metalness: 0.45 })
+    );
+    doorFrame.position.set(0, 2.6, -D / 2 + 0.09);
+    hangarGroup.add(doorFrame);
+
+    // Subtle vertical door panel ribs
+    for (let dx = -7.5; dx <= 7.5; dx += 2.5) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 5.2, 0.24), trimMat);
+      rib.position.set(dx, 2.6, -D / 2 + 0.1);
+      hangarGroup.add(rib);
+    }
+
+    // Left wall (-X, faces +X inward)
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-W / 2, H / 2, 0);
+    hangarGroup.add(leftWall);
+
+    const leftBand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.8, D), trimMat);
+    leftBand.position.set(-W / 2 + 0.08, 0.9, 0);
+    hangarGroup.add(leftBand);
+
+    const leftWin = new THREE.Mesh(new THREE.PlaneGeometry(D - 4, 1.35), windowMat);
+    leftWin.rotation.y = Math.PI / 2;
+    leftWin.position.set(-W / 2 + 0.06, H - 1.5, 0);
+    hangarGroup.add(leftWin);
+
+    // Right wall (+X, faces -X inward)
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wallMat);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.position.set(W / 2, H / 2, 0);
+    hangarGroup.add(rightWall);
+
+    const rightBand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.8, D), trimMat);
+    rightBand.position.set(W / 2 - 0.08, 0.9, 0);
+    hangarGroup.add(rightBand);
+
+    const rightWin = new THREE.Mesh(new THREE.PlaneGeometry(D - 4, 1.35), windowMat);
+    rightWin.rotation.y = -Math.PI / 2;
+    rightWin.position.set(W / 2 - 0.06, H - 1.5, 0);
+    hangarGroup.add(rightWin);
+
+    // 4. Overhead Steel Roof Trusses + High-Bay LED Light Strips
+    const trussMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xf0fdf4 });
+
+    for (let z = -D / 2 + 3; z <= D / 2 - 3; z += 5) {
+      // Side vertical I-beam columns
+      [-W / 2 + 0.28, W / 2 - 0.28].forEach((cx) => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, H, 0.32), trussMat);
+        col.position.set(cx, H / 2, z);
+        hangarGroup.add(col);
+      });
+
+      // Overhead horizontal steel truss beam
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(W - 0.4, 0.28, 0.28), trussMat);
+      beam.position.set(0, H, z);
+      hangarGroup.add(beam);
+
+      // Hanging glowing LED light bars
+      [-5.5, 0, 5.5].forEach((lx) => {
+        const fixture = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.36), ledMat);
+        fixture.position.set(lx, H - 0.22, z);
+        hangarGroup.add(fixture);
+      });
+    }
+
+    // 5. Subtle AMT Hangar Edge Props (far back corners, never obstructing the plane)
+    const propRedMat = new THREE.MeshStandardMaterial({ color: 0xc8232c, metalness: 0.35, roughness: 0.42 });
+    const propDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
+
+    // Rolling red mechanic tool chest tucked along far left wall
+    const toolChest = new THREE.Group();
+    toolChest.position.set(-W / 2 + 1.4, 0, -4.5);
+    const chestBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, 2.2), propRedMat);
+    chestBody.position.y = 0.8;
+    chestBody.castShadow = true;
+    const chestTop = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.08, 2.28), propDarkMat);
+    chestTop.position.y = 1.5;
+    toolChest.add(chestBody, chestTop);
+    hangarGroup.add(toolChest);
+
+    // Red fire extinguisher stand near rear right corner
+    const extStand = new THREE.Group();
+    extStand.position.set(W / 2 - 1.5, 0, -D / 2 + 1.8);
+    const extCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 14), propRedMat);
+    extCyl.position.y = 0.48;
+    extCyl.castShadow = true;
+    const extNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 10), propDarkMat);
+    extNozzle.position.y = 1.02;
+    extStand.add(extCyl, extNozzle);
+    hangarGroup.add(extStand);
+
+    // Safety yellow bollards flanking rear hangar door
+    [-8.6, 8.6].forEach((bx) => {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.15, 14), bollardMat);
+      bollard.position.set(bx, 0.575, -D / 2 + 0.85);
+      bollard.castShadow = true;
+      hangarGroup.add(bollard);
+    });
+
+    scene.add(hangarGroup);
   }
 
   function resolvePickedPart(obj) {

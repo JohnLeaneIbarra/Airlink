@@ -35,18 +35,28 @@
 
   let state = {
     view: 'dashboard',
-    userName: loadJSON(STORAGE_KEYS.user, 'Guest User'),
+    userName: loadJSON(STORAGE_KEYS.user, 'Student'),
     masteredIds: new Set(loadJSON(STORAGE_KEYS.mastered, [])),
     quizHistory: loadJSON(STORAGE_KEYS.quizHistory, []),
     notes: loadJSON(STORAGE_KEYS.notes, {}),
     found3dCount: loadJSON(STORAGE_KEYS.found3d, 0),
     searchQuery: '',
+    inspectorQuery: '',
     statusFilter: 'all',
     modalCategoryId: null,
     activePartId: null,
     challenge: { active: false, targetPart: null, streak: 0 },
     quiz: null
   };
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function showToast(message, tone = 'success') {
     const wrap = document.getElementById('toast-container');
@@ -131,12 +141,8 @@
   }
 
   function updateUserLabels() {
-    const welcomeEl = document.getElementById('welcome-user-name');
-    const navEl = document.getElementById('nav-user-name');
     const quizStudentInput = document.getElementById('quiz-student-id');
-    if (welcomeEl) welcomeEl.textContent = state.userName;
-    if (navEl) navEl.textContent = state.userName;
-    if (quizStudentInput && !quizStudentInput.value && state.userName !== 'Guest User') {
+    if (quizStudentInput && !quizStudentInput.value && state.userName && state.userName !== 'Student' && state.userName !== 'Guest User') {
       quizStudentInput.value = state.userName;
     }
   }
@@ -167,30 +173,6 @@
         switchView(el.dataset.nav);
       });
     });
-
-    const editUserBtn = document.getElementById('btn-edit-user');
-    if (editUserBtn) {
-      editUserBtn.addEventListener('click', () => {
-        const next = window.prompt('Enter student name or ID:', state.userName);
-        if (next && next.trim()) {
-          state.userName = next.trim();
-          saveState();
-          updateUserLabels();
-        }
-      });
-    }
-
-    const resetBtn = document.getElementById('btn-reset-progress');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', () => {
-        if (!window.confirm('Reset your saved parts completion progress?')) return;
-        state.masteredIds.clear();
-        saveState();
-        renderDashboard();
-        renderInspectorList(document.getElementById('inspector-category-filter')?.value || 'all');
-        updateActivePartBanner();
-      });
-    }
   }
 
   function switchView(viewName) {
@@ -509,6 +491,11 @@
         if (filterEl) filterEl.value = cat.id;
         switchView('explorer');
         if (window.Cessna3DViewer) {
+          // Ensure we switch back to the full Cessna 172 if a sub-model was active
+          if (window.Cessna3DViewer.getActiveModel && window.Cessna3DViewer.getActiveModel() !== 'whole') {
+            window.Cessna3DViewer.setActiveModel('whole');
+            if (filterEl) filterEl.value = cat.id;
+          }
           window.Cessna3DViewer.setCategoryFilter(cat.id);
         }
         renderInspectorList(cat.id);
@@ -532,22 +519,17 @@
       });
     }
 
+    const searchEl = document.getElementById('inspector-search');
+    if (searchEl) {
+      searchEl.addEventListener('input', () => {
+        state.inspectorQuery = searchEl.value.trim().toLowerCase();
+        renderInspectorList(filterEl?.value || 'all');
+      });
+    }
+
     const toggleMasteredBtn = document.getElementById('btn-toggle-active-mastered');
     if (toggleMasteredBtn) {
       toggleMasteredBtn.addEventListener('click', toggleActivePartMastered);
-    }
-
-    const popoverMasteredBtn = document.getElementById('btn-popover-mastered');
-    if (popoverMasteredBtn) {
-      popoverMasteredBtn.addEventListener('click', toggleActivePartMastered);
-    }
-
-    const closePopoverBtn = document.getElementById('btn-close-popover');
-    if (closePopoverBtn) {
-      closePopoverBtn.addEventListener('click', () => {
-        const pop = document.getElementById('part-info-popover');
-        if (pop) pop.classList.add('hidden');
-      });
     }
 
     // 3D Find-It Challenge Controls
@@ -563,10 +545,12 @@
   function start3DChallenge() {
     state.challenge.active = true;
     state.challenge.streak = 0;
+    const filterEl = document.getElementById('inspector-category-filter');
+    if (filterEl) filterEl.value = 'all';
     const banner = document.getElementById('challenge-banner');
     if (banner) banner.classList.remove('hidden');
     nextChallengeTarget();
-    showToast('3D Find-It Challenge started! Click the matching pin on the plane.', 'info');
+    showToast('3D Find-It Challenge started! Click the matching blue pin on the Cessna 172.', 'info');
   }
 
   function nextChallengeTarget() {
@@ -617,7 +601,24 @@
     if (!listEl) return;
     listEl.innerHTML = '';
 
-    const parts = ALL_PARTS.filter((p) => categoryFilter === 'all' || p.categoryId === categoryFilter);
+    const q = state.inspectorQuery || '';
+    const parts = ALL_PARTS.filter((p) => {
+      if (categoryFilter !== 'all' && p.categoryId !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.ata.toLowerCase().includes(q) ||
+        p.categoryTitle.toLowerCase().includes(q) ||
+        p.function.toLowerCase().includes(q)
+      );
+    });
+    if (parts.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'py-8 px-4 text-center text-xs text-slate-500';
+      empty.textContent = 'No matching parts found. Try another keyword or switch category.';
+      listEl.appendChild(empty);
+      return;
+    }
     parts.forEach((part) => {
       const active = part.id === state.activePartId;
       const mastered = state.masteredIds.has(part.id);
@@ -755,7 +756,8 @@
   }
 
   function startQuiz() {
-    const student = document.getElementById('quiz-student-id')?.value.trim() || state.userName || 'Guest User';
+    const rawStudent = document.getElementById('quiz-student-id')?.value.trim();
+    const student = rawStudent || (state.userName && state.userName !== 'Guest User' ? state.userName : 'Student');
     const mode = document.getElementById('quiz-mode')?.value || 'Practice';
     const catId = document.getElementById('quiz-category')?.value || 'all';
     const requestedCount = parseInt(document.getElementById('quiz-count')?.value || '10', 10);
@@ -952,11 +954,11 @@
     state.quizHistory.slice(0, 8).forEach((rec) => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td class="py-2 pr-3 whitespace-nowrap">${rec.date}</td>
-        <td class="py-2 pr-3 font-medium">${rec.student}</td>
-        <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded bg-amt-50 text-amt-800 font-semibold">${rec.mode}</span></td>
-        <td class="py-2 pr-3 font-bold text-amt-700">${rec.percent}% (${rec.score}/${rec.total})</td>
-        <td class="py-2 font-mono">${rec.duration}</td>
+        <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(rec.date)}</td>
+        <td class="py-2 pr-3 font-medium">${escapeHtml(rec.student)}</td>
+        <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded bg-amt-50 text-amt-800 font-semibold">${escapeHtml(rec.mode)}</span></td>
+        <td class="py-2 pr-3 font-bold text-amt-700">${escapeHtml(rec.percent)}% (${escapeHtml(rec.score)}/${escapeHtml(rec.total)})</td>
+        <td class="py-2 font-mono">${escapeHtml(rec.duration)}</td>
       `;
       body.appendChild(tr);
     });
@@ -964,7 +966,7 @@
 
   function exportHistoryCSV() {
     if (!state.quizHistory.length) {
-      window.alert('No evaluation records to export yet. Complete a quiz session first.');
+      showToast('No evaluation records to export yet. Complete a quiz session first.', 'info');
       return;
     }
     const header = ['Date', 'Student', 'Mode', 'Category', 'Score', 'Total', 'Percent', 'Duration'];

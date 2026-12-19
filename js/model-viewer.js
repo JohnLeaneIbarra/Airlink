@@ -54,6 +54,9 @@ window.Cessna3DViewer = (function () {
   let propRpm = 0; // 0..1 smooth spool-up / coast-down inertia
   let gridHelper = null;
   let hangarGroup = null;
+  let hangarCeilingGroup = null; // beams/tubes hidden when orbiting above ceiling (Top view)
+  const HANGAR_HEIGHT = 7.4;
+  let prevHotspotsVisibleBeforeChallenge = null;
   let beaconMesh = null;
   let beaconRing = null;
   let pointerArrowGroup = null;
@@ -494,7 +497,7 @@ window.Cessna3DViewer = (function () {
 
     const W = 28; // hangar width (X)
     const D = 30; // hangar depth (Z)
-    const H = 7.4; // ceiling height (Y)
+    const H = HANGAR_HEIGHT; // ceiling height (Y)
 
     // 1. Glossy reflective dark-concrete epoxy hangar floor
     const floorMat = new THREE.MeshStandardMaterial({
@@ -617,6 +620,11 @@ window.Cessna3DViewer = (function () {
     const tubeMat = new THREE.MeshBasicMaterial({ color: 0xf0f9ff });
     const tubeHaloMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28 });
 
+    // Crossbeams & hanging fixtures grouped so Top preset stays completely unobstructed
+    hangarCeilingGroup = new THREE.Group();
+    hangarCeilingGroup.name = 'HangarCeilingFixtures';
+    hangarGroup.add(hangarCeilingGroup);
+
     // Crossbeams every 3.6 units (shared geometries across all fluorescent bays)
     const beamGeo = new THREE.BoxGeometry(W, 0.36, 0.34);
     const housingGeo = new THREE.BoxGeometry(3.4, 0.09, 0.18);
@@ -625,21 +633,21 @@ window.Cessna3DViewer = (function () {
     for (let z = -D / 2 + 2.4; z <= D / 2 - 2.4; z += 3.6) {
       const beam = new THREE.Mesh(beamGeo, steelMat);
       beam.position.set(0, H - 0.18, z);
-      hangarGroup.add(beam);
+      hangarCeilingGroup.add(beam);
 
       // 3 glowing fluorescent tube fixtures across each bay row
       [-8.0, 0.0, 8.0].forEach((lx) => {
         const housing = new THREE.Mesh(housingGeo, steelMat);
         housing.position.set(lx, H - 0.4, z);
-        hangarGroup.add(housing);
+        hangarCeilingGroup.add(housing);
 
         const tube = new THREE.Mesh(tubeGeo, tubeMat);
         tube.position.set(lx, H - 0.44, z);
-        hangarGroup.add(tube);
+        hangarCeilingGroup.add(tube);
 
         const halo = new THREE.Mesh(haloGeo, tubeHaloMat);
         halo.position.set(lx, H - 0.47, z);
-        hangarGroup.add(halo);
+        hangarCeilingGroup.add(halo);
       });
     }
 
@@ -663,7 +671,7 @@ window.Cessna3DViewer = (function () {
       new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
     noEntryGroup.add(redDisc, whiteBar);
-    hangarGroup.add(noEntryGroup);
+    hangarCeilingGroup.add(noEntryGroup);
 
     // Glowing green EXIT sign near back center beam
     const exitSign = new THREE.Mesh(
@@ -671,7 +679,7 @@ window.Cessna3DViewer = (function () {
       new THREE.MeshBasicMaterial({ color: 0x34d399 })
     );
     exitSign.position.set(1.2, H - 1.0, -D / 2 + 1.8);
-    hangarGroup.add(exitSign);
+    hangarCeilingGroup.add(exitSign);
 
     freezeStaticTree(hangarGroup);
     scene.add(hangarGroup);
@@ -749,7 +757,14 @@ window.Cessna3DViewer = (function () {
     if (els.toggleAllPins) {
       els.toggleAllPins.addEventListener('click', () => {
         state.showAllPins = !state.showAllPins;
-        setToggleStyle(els.toggleAllPins, state.showAllPins, state.showAllPins ? 'All 48 Pins' : 'Key Pins');
+        const totalParts = (window.CESSNA_DATA || []).reduce((sum, c) => sum + c.parts.length, 0) || 62;
+        setToggleStyle(els.toggleAllPins, state.showAllPins, state.showAllPins ? `All ${totalParts} Pins` : 'Key Pins');
+        // Auto-show pins if user clicks Key/All Pins while Pins are hidden
+        if (!state.hotspotsVisible) {
+          state.hotspotsVisible = true;
+          if (els.toggleHotspots) setToggleStyle(els.toggleHotspots, true, 'Pins: ON');
+          if (els.hotspotLayer) els.hotspotLayer.classList.remove('hidden');
+        }
         buildHotspots();
       });
     }
@@ -799,7 +814,7 @@ window.Cessna3DViewer = (function () {
       els.toggleAutoRotate.addEventListener('click', () => {
         state.autoRotate = !state.autoRotate;
         if (controls) controls.autoRotate = state.autoRotate;
-        setToggleStyle(els.toggleAutoRotate, state.autoRotate, `Spin: ${state.autoRotate ? 'ON' : 'OFF'}`);
+        setToggleStyle(els.toggleAutoRotate, state.autoRotate, `Auto-Orbit: ${state.autoRotate ? 'ON' : 'OFF'}`);
         markDirty(false);
       });
     }
@@ -2573,6 +2588,23 @@ window.Cessna3DViewer = (function () {
         : 'preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200';
     });
 
+    const activeSub = state.activeModel !== 'whole' ? subModels[state.activeModel] : null;
+    if (activeSub && activeSub.defaultCamera) {
+      const target = activeSub.defaultCamera.target.clone();
+      const baseDist = Math.max(activeSub.defaultCamera.pos.distanceTo(target), 3.2);
+      const subPresets = {
+        iso: { pos: activeSub.defaultCamera.pos.clone(), target },
+        front: { pos: new THREE.Vector3(target.x, target.y + baseDist * 0.14, target.z + baseDist * 1.05), target },
+        top: { pos: new THREE.Vector3(target.x, target.y + baseDist * 1.25, target.z + 0.18), target },
+        side: { pos: new THREE.Vector3(target.x - baseDist * 1.08, target.y + baseDist * 0.12, target.z), target },
+        cockpit: { pos: new THREE.Vector3(target.x - baseDist * 0.45, target.y + baseDist * 0.35, target.z - baseDist * 0.65), target },
+        engine: { pos: new THREE.Vector3(target.x + baseDist * 0.72, target.y + baseDist * 0.25, target.z + baseDist * 0.72), target }
+      };
+      const subGoal = subPresets[preset] || subPresets.iso;
+      animateCamera(subGoal.pos, subGoal.target, instant);
+      return;
+    }
+
     const cy = modelBounds ? modelBounds.min.y + modelSize.y * 0.45 : 1.0;
     const presets = {
       iso: { pos: new THREE.Vector3(-8.2, 4.0, 8.2), target: new THREE.Vector3(0, cy, 0.2) },
@@ -2613,11 +2645,29 @@ window.Cessna3DViewer = (function () {
   }
 
   function setChallengeMode(active, targetPartId = null) {
-    state.challengeActive = !!active;
+    const next = !!active;
+    const entering = next && !state.challengeActive;
+    state.challengeActive = next;
     state.challengeTargetId = targetPartId;
-    if (active) {
+
+    if (entering) {
+      prevHotspotsVisibleBeforeChallenge = state.hotspotsVisible;
+      // Always run Find-It Challenge on the full Cessna 172 with clickable pins visible
+      if (state.activeModel !== 'whole') {
+        setActiveModel('whole');
+      }
       state.selectedCategoryFilter = 'all';
+      state.hotspotsVisible = true;
+      if (els.toggleHotspots) setToggleStyle(els.toggleHotspots, true, 'Pins: ON');
+      if (els.hotspotLayer) els.hotspotLayer.classList.remove('hidden');
       applyPreset('iso');
+    } else if (!next && prevHotspotsVisibleBeforeChallenge !== null) {
+      state.hotspotsVisible = prevHotspotsVisibleBeforeChallenge;
+      prevHotspotsVisibleBeforeChallenge = null;
+      if (els.toggleHotspots) {
+        setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);
+      }
+      if (els.hotspotLayer) els.hotspotLayer.classList.toggle('hidden', !state.hotspotsVisible);
     }
     buildHotspots();
   }
@@ -2909,6 +2959,10 @@ window.Cessna3DViewer = (function () {
 
     if (frameDirty && renderer && scene && camera) {
       needsRender = false;
+      // Hide ceiling crossbeams & light fixtures when camera orbits overhead (clear Top view)
+      if (hangarCeilingGroup) {
+        hangarCeilingGroup.visible = camera.position.y <= HANGAR_HEIGHT - 0.35;
+      }
       renderer.render(scene, camera);
       updateHotspotPositions();
     }
@@ -2922,6 +2976,7 @@ window.Cessna3DViewer = (function () {
   return {
     init,
     setActiveModel,
+    getActiveModel: () => state.activeModel,
     setPaused,
     applyPreset,
     setCategoryFilter,

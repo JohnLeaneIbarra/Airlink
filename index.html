@@ -53,7 +53,7 @@
   </script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="./css/styles.css?v=prop5" />
+  <link rel="stylesheet" href="./css/styles.css?v=demo1" />
 </head>
 <body class="amt-bg min-h-screen text-slate-900 antialiased flex flex-col">
 
@@ -200,6 +200,26 @@
         </div>
       </div>
 
+      <!-- Quick 4-Step Workflow Guide for First-Time Users -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-6" aria-label="How to use this tool">
+        <a href="#categories-grid" class="group rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2.5 text-white flex items-center gap-2.5 transition-colors">
+          <span class="w-6 h-6 rounded-full bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+          <span class="text-xs font-semibold leading-tight">Pick a Category<br><span class="text-white/70 font-normal">Study parts &amp; ATA notes</span></span>
+        </a>
+        <button type="button" data-nav="explorer" class="text-left group rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2.5 text-white flex items-center gap-2.5 transition-colors">
+          <span class="w-6 h-6 rounded-full bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+          <span class="text-xs font-semibold leading-tight">Inspect in 3D<br><span class="text-white/70 font-normal">Orbit, X-Ray &amp; explode</span></span>
+        </button>
+        <button type="button" data-nav="quiz" class="text-left group rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2.5 text-white flex items-center gap-2.5 transition-colors">
+          <span class="w-6 h-6 rounded-full bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+          <span class="text-xs font-semibold leading-tight">Take Assessment<br><span class="text-white/70 font-normal">Pre/Post-Test or Practice</span></span>
+        </button>
+        <button type="button" data-nav="quiz" class="text-left group rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2.5 text-white flex items-center gap-2.5 transition-colors">
+          <span class="w-6 h-6 rounded-full bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+          <span class="text-xs font-semibold leading-tight">Export Results<br><span class="text-white/70 font-normal">One-click CSV report</span></span>
+        </button>
+      </div>
+
       <!-- Quick Interactive Stats Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <div class="kpi-card rounded-2xl bg-amt-900/75 backdrop-blur-md border border-slate-400/30 px-4 py-3 text-white flex items-center justify-between shadow-md">
@@ -271,7 +291,7 @@
           <p class="text-sky-200 text-xs font-bold uppercase tracking-wider mb-1">Interactive Aircraft Model</p>
           <h1 class="text-white text-2xl sm:text-3xl font-extrabold tracking-tight">Cessna 172 3D Explorer</h1>
           <p class="text-white/85 text-sm mt-1">
-            Dedicated mount container for your 3D Cessna 172 model. Select a part from the inspector to preview its target hotspot.
+            Switch between the full Cessna 172 and detailed Wing, Engine, Landing Gear, and Cockpit assemblies. Click any part to highlight it and read its AMT definition below.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -317,28 +337,28 @@
               <button type="button" data-preset="engine" class="preset-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Engine</button>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button id="toggle-prop" type="button" class="prop-btn-spinning px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+              <button id="toggle-prop" type="button" title="Toggle propeller rotation on or off" class="prop-btn-spinning px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
                 Prop: ON
               </button>
-              <button id="toggle-lights" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
+              <button id="toggle-lights" type="button" title="Toggle navigation, strobe, beacon, and landing lights" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-amt-600 text-white border border-amt-700 transition-colors">
                 Lights: ON
               </button>
-              <button id="toggle-xray" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+              <button id="toggle-xray" type="button" title="Make the outer skin see-through to inspect internal engine, tanks, and cabin" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
                 X-Ray: OFF
               </button>
-              <button id="toggle-autorotate" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
-                Spin: OFF
+              <button id="toggle-autorotate" type="button" title="Slowly auto-orbit the camera around the active 3D model" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+                Auto-Orbit: OFF
               </button>
-              <button id="toggle-hotspots" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+              <button id="toggle-hotspots" type="button" title="Show or hide clickable green part pins on the 3D model" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
                 Pins: OFF
               </button>
-              <button id="toggle-all-pins" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+              <button id="toggle-all-pins" type="button" title="Switch between key highlight pins and all 62 part pins" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
                 Key Pins
               </button>
-              <button id="toggle-wireframe" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
+              <button id="toggle-wireframe" type="button" title="Switch between the 3D hangar and blueprint reference grid" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors">
                 Grid: OFF
               </button>
-              <button id="btn-reset-cam" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100">
+              <button id="btn-reset-cam" type="button" title="Reset exploded view and camera back to default angle" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100">
                 Reset
               </button>
             </div>
@@ -352,7 +372,8 @@
               <span id="explode-value" class="font-mono text-[11px] text-amt-800 w-9">0%</span>
             </label>
             <div class="flex items-center gap-2">
-              <button id="btn-start-3d-challenge" type="button"
+              <span class="hidden xl:inline text-[11px] text-slate-500 font-medium">Double-click 3D view to reset camera</span>
+              <button id="btn-start-3d-challenge" type="button" title="Start a pin-finding game on the full Cessna 172 (automatically turns pins on)"
                 class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-colors">
                 Start 3D Find-It Challenge
               </button>
@@ -457,6 +478,13 @@
               class="mt-3 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amt-500">
               <option value="all">All 3 Categories</option>
             </select>
+            <div class="relative mt-2">
+              <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input id="inspector-search" type="search" placeholder="Search 62 parts..."
+                class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amt-500" />
+            </div>
           </div>
           <div id="inspector-parts-list" class="flex-1 overflow-y-auto divide-y divide-slate-100 p-2">
             <!-- Populated by js/app.js -->
@@ -645,13 +673,13 @@
             <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
               <h3 class="font-bold text-amt-900 text-sm mb-1">1. Structured Learning</h3>
               <p class="text-xs text-slate-600 leading-relaxed">
-                12 Cessna 172 systems organized with ATA chapters, part functions, materials, and inspection notes.
+                62 Cessna 172 parts organized across 3 core AMT categories (Airframe, Powerplant, Landing Gear) with ATA chapters, functions, and inspection notes.
               </p>
             </div>
             <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
-              <h3 class="font-bold text-amt-900 text-sm mb-1">2. 3D Model Ready</h3>
+              <h3 class="font-bold text-amt-900 text-sm mb-1">2. Live Interactive 3D Hangar</h3>
               <p class="text-xs text-slate-600 leading-relaxed">
-                Reserved <code class="font-mono text-[11px]">#cessna-3d-stage</code> container and <code class="font-mono text-[11px]">window.Cessna3DViewer</code> API ready for Three.js or <code class="font-mono text-[11px]">&lt;model-viewer&gt;</code>.
+                Full Three.js PBR viewer featuring the Cessna 172 plus standalone Wing, Engine, Landing Gear, and Cockpit assemblies with X-Ray and Exploded View.
               </p>
             </div>
             <div class="p-4 rounded-xl bg-amt-50 border border-amt-100">
@@ -743,7 +771,7 @@
 
   <!-- Scripts -->
   <script src="./js/data.js"></script>
-  <script type="module" src="./js/model-viewer.js?v=prop5"></script>
-  <script defer src="./js/app.js"></script>
+  <script type="module" src="./js/model-viewer.js?v=demo1"></script>
+  <script defer src="./js/app.js?v=demo1"></script>
 </body>
 </html>

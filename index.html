@@ -139,56 +139,32 @@
       <!-- Featured 3D Cessna 172 Model Slot (Compact Interactive Space) -->
       <div class="mb-8 rounded-2xl bg-white shadow-xl overflow-hidden border border-white/80">
         <div class="grid grid-cols-1 lg:grid-cols-12">
-          <!-- Left: Dedicated 3D Canvas Container Preview -->
-          <div class="lg:col-span-8 relative blueprint-grid min-h-[250px] sm:min-h-[290px] flex flex-col items-center justify-center p-6 text-center overflow-hidden">
-            <!-- Corner Blueprint Markers -->
-            <div class="absolute top-3 left-4 flex items-center gap-2 text-[11px] font-mono text-emerald-300/80">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>3D MODEL ACTIVE &bull; CESSNA 172S</span>
-            </div>
-            <div class="absolute top-3 right-4 text-[10px] font-mono text-emerald-200/75 hidden sm:block">
-              GLB LOADED &bull; THREE.JS PBR
-            </div>
-            <div class="absolute bottom-3 left-4 text-[10px] font-mono text-emerald-200/60">
-              MODEL: <span class="text-emerald-300">Cessna 172</span>
-            </div>
-            <div class="absolute bottom-3 right-4 text-[10px] font-mono text-emerald-200/60 hidden sm:block">
-              ORBIT &bull; ZOOM &bull; CLICK PARTS
+          <!-- Left: Real Cessna 172 Photo Hero Preview -->
+          <div class="lg:col-span-8 relative min-h-[260px] sm:min-h-[320px] flex flex-col justify-between p-5 sm:p-6 overflow-hidden bg-slate-900">
+            <img src="./assets/images/cessna-172-hero.jpg" alt="Cessna 172 Skyhawk in flight"
+                 class="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 hover:scale-105" />
+            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-slate-950/40 pointer-events-none"></div>
+
+            <!-- Top Overlay Badges -->
+            <div class="relative z-10 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-950/75 border border-emerald-400/40 text-[11px] font-mono font-bold text-emerald-200 backdrop-blur-sm">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>3D MODEL ACTIVE &bull; CESSNA 172S</span>
+              </div>
+              <div class="hidden sm:block px-2.5 py-1 rounded-full bg-slate-950/75 border border-white/25 text-[10px] font-mono font-semibold text-white backdrop-blur-sm">
+                THREE.JS PBR
+              </div>
             </div>
 
-            <!-- Wireframe Placeholder Silhouette of Cessna 172 -->
-            <div class="flex items-center justify-center mb-3">
-              <svg class="w-64 sm:w-80 h-auto text-emerald-300/75 drop-shadow-[0_0_18px_rgba(74,222,128,0.2)]" viewBox="0 0 320 120" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3">
-                <!-- Fuselage side profile -->
-                <path d="M25 66 L52 54 L96 48 L126 32 L180 32 L212 46 L278 52 L292 26 L306 26 L302 58 L288 64 L220 70 L170 76 L92 76 L42 74 Z" stroke-dasharray="none" stroke-width="2" />
-                <!-- High Wing -->
-                <rect x="118" y="29" width="66" height="6" rx="2" fill="rgba(74,222,128,0.12)" stroke-dasharray="none" />
-                <!-- Wing Strut -->
-                <line x1="145" y1="35" x2="128" y2="74" stroke-width="1.6" stroke-dasharray="none" />
-                <!-- Windshield & Cabin Windows -->
-                <path d="M100 48 L122 35 L154 35 L154 50 L100 50 Z" fill="rgba(74,222,128,0.1)" stroke-dasharray="none" />
-                <rect x="160" y="36" width="32" height="14" rx="2" fill="rgba(74,222,128,0.08)" stroke-dasharray="none" />
-                <!-- Propeller -->
-                <line x1="22" y1="40" x2="22" y2="92" stroke-width="2.5" stroke-dasharray="none" />
-                <ellipse cx="22" cy="66" rx="4" ry="8" fill="rgba(74,222,128,0.25)" stroke-dasharray="none" />
-                <!-- Main Landing Gear -->
-                <path d="M160 76 L152 98" stroke-width="2" stroke-dasharray="none" />
-                <circle cx="152" cy="100" r="8" stroke-width="2" stroke-dasharray="none" />
-                <circle cx="152" cy="100" r="2.5" fill="currentColor" stroke-dasharray="none" />
-                <!-- Nose Gear -->
-                <path d="M56 75 L54 96" stroke-width="2" stroke-dasharray="none" />
-                <circle cx="54" cy="99" r="7" stroke-width="2" stroke-dasharray="none" />
-                <circle cx="54" cy="99" r="2" fill="currentColor" stroke-dasharray="none" />
-                <!-- Horizontal Stabilizer / Elevator -->
-                <line x1="262" y1="54" x2="310" y2="54" stroke-width="2" stroke-dasharray="none" />
-                <!-- Reference centerlines -->
-                <line x1="10" y1="66" x2="312" y2="66" stroke-opacity="0.35" />
-              </svg>
+            <!-- Bottom Caption & Controls -->
+            <div class="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-auto">
+              <p class="text-white text-xs sm:text-sm font-semibold max-w-md drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                Interactive <span class="font-extrabold text-emerald-200">3D Cessna 172 Skyhawk</span> with separate <span class="font-bold">Wing</span>, <span class="font-bold">Engine</span>, <span class="font-bold">Landing Gear</span>, and <span class="font-bold">Cockpit</span> models.
+              </p>
+              <div class="shrink-0 text-[10px] font-mono font-semibold text-emerald-200 bg-slate-950/75 px-2.5 py-1 rounded-lg border border-white/20 backdrop-blur-sm">
+                ORBIT &bull; ZOOM &bull; EXPLODE
+              </div>
             </div>
-
-            <p class="text-emerald-100 text-xs sm:text-sm font-medium max-w-md">
-              Interactive <span class="font-bold text-white">3D Cessna 172 Skyhawk</span> model ready with clickable part hotspots, node highlighting, and spinning propeller.
-            </p>
           </div>
 
           <!-- Right: Launch & Model Specs Panel -->

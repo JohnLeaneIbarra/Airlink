@@ -439,36 +439,7 @@
             <!-- Three.js <canvas> mounts directly inside this element -->
 
             <!-- Floating Hover Tooltip -->
-            <div id="viewer-hover-tooltip" class="hidden absolute z-40 pointer-events-none px-3 py-1.5 rounded-lg bg-slate-950/95 border border-emerald-400 text-white text-xs font-bold whitespace-nowrap shadow-xl"></div>
-
-            <!-- Interactive Part Definition & How-It-Works Card (see-through frosted glass, readable) -->
-            <div id="part-info-popover" class="hidden absolute bottom-12 left-4 z-30 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-slate-950/35 backdrop-blur-md border border-amber-400/80 text-white shadow-2xl p-4 modal-open-anim">
-              <div class="flex items-start justify-between gap-2 mb-2.5">
-                <div class="min-w-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                  <div id="popover-part-ata" class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">CATEGORY &bull; ATA</div>
-                  <h4 id="popover-part-name" class="text-base font-extrabold text-white leading-snug">Part Name</h4>
-                </div>
-                <button id="btn-close-popover" type="button" aria-label="Close part details"
-                  class="shrink-0 w-7 h-7 rounded-lg bg-black/40 hover:bg-black/60 text-white border border-white/25 flex items-center justify-center text-base leading-none transition-colors">&times;</button>
-              </div>
-              <div class="space-y-2 text-xs sm:text-[13px] leading-relaxed">
-                <div class="p-2.5 rounded-xl bg-black/35 border border-white/20 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300 mb-0.5">Definition &amp; How It Works</div>
-                  <p id="popover-part-function" class="text-white font-semibold"></p>
-                </div>
-                <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-400/45 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300 mb-0.5">AMT Inspection Check</div>
-                  <p id="popover-part-inspection" class="text-white font-semibold"></p>
-                </div>
-              </div>
-              <div class="mt-3 flex items-center justify-between gap-2">
-                <span class="text-[11px] font-mono font-bold text-slate-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]" id="popover-part-mesh">MESH</span>
-                <button id="btn-popover-mastered" type="button"
-                  class="px-3.5 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-colors">
-                  Mark Identified
-                </button>
-              </div>
-            </div>
+            <div id="viewer-hover-tooltip" class="hidden absolute z-40 pointer-events-none px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-400 text-white text-xs font-bold whitespace-nowrap shadow-xl"></div>
 
             <!-- Corner HUD Overlay -->
             <div class="absolute top-3 left-4 pointer-events-none font-mono text-xs font-semibold text-emerald-200 space-y-0.5 z-10 bg-slate-950/85 px-3 py-2 rounded-xl border border-emerald-400/40 shadow-lg">
@@ -505,24 +476,35 @@
             </div>
           </div>
 
-          <!-- Active Selected Part Bar Below Stage -->
-          <div id="active-part-banner" class="p-4 sm:p-5 bg-white border-t border-slate-200">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <!-- Active Selected Part Definition Panel (OUTSIDE the 3D Box Area) -->
+          <div id="active-part-banner" class="p-5 sm:p-6 bg-white border-t border-slate-200">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
               <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-amt-700" id="active-part-category">
+                <div class="text-xs font-extrabold uppercase tracking-wider text-amt-700" id="active-part-category">
                   No part selected
                 </div>
-                <h3 class="text-lg font-bold text-slate-900" id="active-part-name">
-                  Click a hotspot or choose a part from the Inspector
+                <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5" id="active-part-name">
+                  Click any 3D part or pin to view its definition
                 </h3>
-                <p class="text-sm text-slate-600 mt-0.5" id="active-part-desc">
-                  Once your 3D Cessna 172 model is mounted inside <code class="font-mono text-xs bg-slate-100 px-1 rounded">#cessna-3d-stage</code>, selecting a part here will focus the camera and highlight its mesh.
-                </p>
               </div>
               <button id="btn-toggle-active-mastered" type="button" disabled
                 class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-400 cursor-not-allowed transition-colors">
                 Mark Identified
               </button>
+            </div>
+            <div id="active-part-desc" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-amt-700 mb-1">Definition &amp; How It Works</div>
+                <p id="active-part-function" class="text-slate-700 leading-relaxed">
+                  Select any component on the Cessna 172, Wing, Engine, Landing Gear, or Cockpit to read its definition and how it works right here outside the 3D box.
+                </p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-amt-50 border border-amt-200">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-amt-800 mb-1">AMT Inspection Check</div>
+                <p id="active-part-inspection" class="text-slate-800 leading-relaxed">
+                  Practical maintenance and preflight inspection notes will appear here.
+                </p>
+              </div>
             </div>
           </div>
         </div>

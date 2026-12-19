@@ -112,8 +112,8 @@
           renderInspectorList(catFilter);
           const names = {
             whole: 'Whole Cessna 172',
-            engine: 'Engine (H-O-4) 3D Model',
-            gear: 'Landing Gear 3D Model',
+            engine: 'Engine',
+            gear: 'Landing Gear',
             cockpit: 'Cockpit 3D Model'
           };
           showToast(`Switched to ${names[mode] || mode}`, 'info');

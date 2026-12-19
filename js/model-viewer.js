@@ -504,8 +504,8 @@ window.Cessna3DViewer = (function () {
 
     const labels = {
       whole: 'CESSNA_WHOLE_BODY.GLB',
-      engine: 'ENGINE_NI_DAVE.GLB (H-O-4)',
-      gear: 'LANDING_GEAR_NI_DAVE.GLB',
+      engine: 'ENGINE',
+      gear: 'LANDING GEAR',
       cockpit: 'COCKPIT & FLIGHT DECK (3D)'
     };
     if (els.hudModel) els.hudModel.textContent = labels[mode];
@@ -572,7 +572,7 @@ window.Cessna3DViewer = (function () {
 
   function loadLandingGearGlb(url) {
     gearGlbLoading = true;
-    showLoading(true, 'Loading landing_gear_ni_dave.glb...', 5);
+    showLoading(true, 'Loading Landing Gear...', 5);
 
     const loader = new GLTFLoader();
     loader.load(
@@ -688,7 +688,7 @@ window.Cessna3DViewer = (function () {
           animateCamera(cam.pos, cam.target, true);
           buildHotspots();
           if (els.fileStatus) {
-            els.fileStatus.textContent = `Loaded landing_gear_ni_dave.glb (${clickables.length} interactive meshes)`;
+            els.fileStatus.textContent = `Loaded Landing Gear (${clickables.length} interactive meshes)`;
             els.fileStatus.classList.remove('hidden');
           }
         }
@@ -696,10 +696,10 @@ window.Cessna3DViewer = (function () {
       (xhr) => {
         if (xhr.total > 0) {
           const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-          showLoading(true, `Loading landing_gear_ni_dave.glb... ${pct}%`, pct);
+          showLoading(true, `Loading Landing Gear... ${pct}%`, pct);
         } else {
           const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
-          showLoading(true, `Loading landing_gear_ni_dave.glb... (${mb} MB)`, 60);
+          showLoading(true, `Loading Landing Gear... (${mb} MB)`, 60);
         }
       },
       (err) => {
@@ -713,7 +713,7 @@ window.Cessna3DViewer = (function () {
 
   function loadEngineGlb(url) {
     engineGlbLoading = true;
-    showLoading(true, 'Loading engine_ni_dave.glb...', 5);
+    showLoading(true, 'Loading Engine...', 5);
 
     const loader = new GLTFLoader();
     loader.load(
@@ -832,7 +832,7 @@ window.Cessna3DViewer = (function () {
           animateCamera(cam.pos, cam.target, true);
           buildHotspots();
           if (els.fileStatus) {
-            els.fileStatus.textContent = `Loaded engine_ni_dave.glb (${clickables.length} interactive meshes)`;
+            els.fileStatus.textContent = `Loaded Engine (${clickables.length} interactive meshes)`;
             els.fileStatus.classList.remove('hidden');
           }
         }
@@ -840,10 +840,10 @@ window.Cessna3DViewer = (function () {
       (xhr) => {
         if (xhr.total > 0) {
           const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-          showLoading(true, `Loading engine_ni_dave.glb... ${pct}%`, pct);
+          showLoading(true, `Loading Engine... ${pct}%`, pct);
         } else {
           const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
-          showLoading(true, `Loading engine_ni_dave.glb... (${mb} MB)`, 60);
+          showLoading(true, `Loading Engine... (${mb} MB)`, 60);
         }
       },
       (err) => {

@@ -698,24 +698,6 @@
             </div>
           </div>
         </div>
-
-        <!-- Developer Note: How to plug in the 3D Cessna 172 Model -->
-        <div class="bg-slate-900 text-slate-100 rounded-2xl shadow-xl p-6 sm:p-8 border border-emerald-500/30">
-          <div class="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Integration Guide</span>
-            <span>&bull;</span>
-            <span>Adding Your 3D Cessna 172 Model</span>
-          </div>
-          <h2 class="text-lg font-bold text-white mb-2">Where to drop in the .GLB / Three.js scene</h2>
-          <p class="text-sm text-slate-300 mb-4 leading-relaxed">
-            The 3D viewport is intentionally decoupled inside <code class="text-emerald-300 font-mono">js/model-viewer.js</code>. To attach your real Cessna 172 model:
-          </p>
-          <ol class="list-decimal list-inside space-y-2 text-sm text-slate-200">
-            <li>Place your exported model at <code class="text-emerald-300 font-mono">assets/models/cessna_172.glb</code>.</li>
-            <li>Open <code class="text-emerald-300 font-mono">js/model-viewer.js</code> and uncomment the <code class="text-emerald-300 font-mono">THREE.GLTFLoader</code> or <code class="text-emerald-300 font-mono">&lt;model-viewer&gt;</code> integration block inside <code class="text-emerald-300 font-mono">loadModel(url)</code>.</li>
-            <li>Map each part&rsquo;s <code class="text-emerald-300 font-mono">meshId</code> in <code class="text-emerald-300 font-mono">js/data.js</code> to the matching mesh name in Blender/GLB.</li>
-          </ol>
-        </div>
       </div>
     </section>
 

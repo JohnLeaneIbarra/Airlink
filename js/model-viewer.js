@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createEngineModel, createLandingGearModel, createCockpitModel } from './sub-models.js';
+import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './sub-models.js';
 
 const DEFAULT_MODEL_URL = './assets/models/cessna_whole_body.glb';
 const WING_MODEL_URL = './assets/models/wing_ni_dave.glb';
@@ -127,7 +127,8 @@ window.Cessna3DViewer = (function () {
     if (!els.stage) return;
 
     setupThree();
-    // Build separate standalone 3D models for Engine, Landing Gear, and Cockpit
+    // Build separate standalone 3D models for Wing, Engine, Landing Gear, and Cockpit
+    subModels.wing = createWingModel();
     subModels.engine = createEngineModel();
     subModels.gear = createLandingGearModel();
     subModels.cockpit = createCockpitModel();
@@ -551,9 +552,15 @@ window.Cessna3DViewer = (function () {
     };
     if (els.hudModel) els.hudModel.textContent = labels[mode];
 
-    // Lazy-load the real 14.45 MB SolidWorks Wing GLB the first time Wing tab is clicked
-    if (mode === 'wing' && !wingGlbLoaded && !wingGlbLoading) {
-      loadWingGlb(WING_MODEL_URL);
+    // Wing tab uses our rich multi-part interactive Wing model (spars, ribs, fuel tank, flap, aileron, strut, pitot, lights)
+    if (mode === 'wing' && subModels.wing) {
+      const cam = subModels.wing.defaultCamera;
+      animateCamera(cam.pos, cam.target);
+      buildHotspots();
+      if (els.fileStatus) {
+        els.fileStatus.textContent = `Wing (${subModels.wing.hotspots.length} interactive parts & definitions)`;
+        els.fileStatus.classList.remove('hidden');
+      }
       if (state.onModelChange) state.onModelChange(mode);
       return;
     }
@@ -1147,6 +1154,55 @@ window.Cessna3DViewer = (function () {
             }
           }
         });
+
+        // Add missing Engine accessory parts right onto the real SolidWorks H-O-4 engine
+        const addMissingEngPart = (mesh, partId, worldPos, worldExplode) => {
+          mesh.position.copy(worldPos);
+          mesh.userData.partId = partId;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          root.add(mesh);
+          clickables.push(mesh);
+          if (!hotspotMap.has(partId)) {
+            hotspotMap.set(partId, { partId, pos: worldPos.clone() });
+          }
+          explodeItems.push({
+            obj: mesh,
+            base: mesh.position.clone(),
+            offset: worldExplode.clone()
+          });
+        };
+
+        const fwPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4, 2.3, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.22, transparent: true, opacity: 0.45 })
+        );
+        addMissingEngPart(fwPlate, 'af-firewall', new THREE.Vector3(normCenter.x, normCenter.y, normBox.min.z - 0.35), new THREE.Vector3(0, 0, -2.0));
+
+        const oilCooler = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, 0.72, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.35 })
+        );
+        addMissingEngPart(oilCooler, 'pp-oil-cooler', new THREE.Vector3(normCenter.x + 1.35, normCenter.y + 0.3, normBox.min.z + 0.4), new THREE.Vector3(1.8, 0.6, -0.5));
+
+        const batteryBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.62, 0.72),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.25, roughness: 0.4 })
+        );
+        addMissingEngPart(batteryBox, 'el-battery', new THREE.Vector3(normCenter.x - 1.25, normCenter.y - 0.1, normBox.min.z - 0.1), new THREE.Vector3(-1.8, -0.2, -1.2));
+
+        const airIntake = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.38, 0.55, 16),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.4, roughness: 0.45 })
+        );
+        airIntake.rotation.x = Math.PI / 2;
+        addMissingEngPart(airIntake, 'pp-cowling', new THREE.Vector3(normCenter.x, normCenter.y - 0.75, normBox.max.z - 0.55), new THREE.Vector3(0, -1.5, 1.3));
+
+        const altBelt = new THREE.Mesh(
+          new THREE.TorusGeometry(0.45, 0.045, 10, 24),
+          new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 })
+        );
+        addMissingEngPart(altBelt, 'pr-alternator-belt', new THREE.Vector3(normCenter.x + 0.48, normCenter.y - 0.25, normBox.max.z - 0.85), new THREE.Vector3(0.9, -0.5, 1.8));
 
         const hotspots = Array.from(hotspotMap.values());
         subModels.engine = {

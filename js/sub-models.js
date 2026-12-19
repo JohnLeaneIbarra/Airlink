@@ -403,6 +403,205 @@ export function createLandingGearModel() {
   };
 }
 
+/* ==================== 4. WING (MULTI-PART, EXPLODABLE) STANDALONE 3D MODEL ==================== */
+export function createWingModel() {
+  const root = new THREE.Group();
+  root.name = 'StandaloneDetailedWing';
+  const clickables = [];
+  const explodeItems = [];
+  const hotspots = [];
+
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    metalness: 0.35,
+    roughness: 0.32,
+    transparent: true,
+    opacity: 0.62
+  });
+  const sparMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.28 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.32 });
+  const controlMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.35 });
+  const accentRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.35 });
+  const strutMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.55, roughness: 0.3 });
+  const fuelMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.82
+  });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 2.2 });
+  const navRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.0 });
+  const strobeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const wingY = 2.0;
+
+  // True NACA-inspired airfoil 2D shape (extruded along span)
+  const airfoil = new THREE.Shape();
+  airfoil.moveTo(1.15, 0);          // leading edge (+Z forward after rotation)
+  airfoil.quadraticCurveTo(0.45, 0.36, -1.15, 0.04); // upper camber
+  airfoil.lineTo(-1.15, -0.02);     // trailing edge
+  airfoil.quadraticCurveTo(0.35, -0.14, 1.15, 0);    // lower surface
+
+  const skinGeo = new THREE.ExtrudeGeometry(airfoil, {
+    depth: 7.4,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.03,
+    bevelSegments: 2
+  });
+  // Orient span along X (-3.7..+3.7), chord along Z (+Z leading edge)
+  skinGeo.center();
+  const skinMesh = new THREE.Mesh(skinGeo, skinMat);
+  skinMesh.rotation.y = -Math.PI / 2;
+  skinMesh.position.set(0, wingY, 0);
+  root.add(tagPart(skinMesh, 'wg-leading-edge', clickables));
+  recordBase(explodeItems, skinMesh, 0, 1.15, 0.35);
+  hotspots.push({ partId: 'wg-leading-edge', pos: new THREE.Vector3(-0.3, wingY + 0.32, 1.12) });
+
+  // Internal Front & Rear Aluminum Spars (I-beams)
+  const frontSpar = new THREE.Mesh(new THREE.BoxGeometry(7.25, 0.28, 0.09), sparMat);
+  frontSpar.position.set(0, wingY + 0.04, 0.42);
+  root.add(tagPart(frontSpar, 'wg-leading-edge', clickables));
+  recordBase(explodeItems, frontSpar, 0, 0.2, 0.55);
+
+  const rearSpar = new THREE.Mesh(new THREE.BoxGeometry(7.25, 0.20, 0.08), sparMat);
+  rearSpar.position.set(0, wingY + 0.02, -0.45);
+  root.add(tagPart(rearSpar, 'wg-leading-edge', clickables));
+  recordBase(explodeItems, rearSpar, 0, 0.2, -0.35);
+
+  // 10 Internal Airfoil Wing Ribs
+  const ribGeo = new THREE.ShapeGeometry(airfoil);
+  for (let i = 0; i < 10; i++) {
+    const x = -3.4 + i * 0.755;
+    const rib = new THREE.Mesh(ribGeo, ribMat);
+    rib.rotation.y = -Math.PI / 2;
+    rib.scale.set(0.86, 0.82, 1);
+    rib.position.set(x, wingY + 0.03, 0.05);
+    root.add(tagPart(rib, 'af-cabin-frame', clickables));
+    recordBase(explodeItems, rib, 0, 0.48, 0);
+  }
+
+  // Integral Wing Fuel Tank (inboard glowing blue bay) + Top Filler Cap
+  const fuelTankGroup = new THREE.Group();
+  fuelTankGroup.position.set(-1.65, wingY + 0.05, 0.04);
+  const tankBox = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 0.82), fuelMat);
+  const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), accentRedMat);
+  fuelCap.position.set(0, 0.14, 0.05);
+  fuelTankGroup.add(tankBox, fuelCap);
+  root.add(tagPart(fuelTankGroup, 'fl-wing-tank', clickables));
+  recordBase(explodeItems, fuelTankGroup, 0, 0.9, 0);
+  hotspots.push({ partId: 'fl-wing-tank', pos: new THREE.Vector3(-1.65, wingY + 0.35, 0.05) });
+
+  // Fuel Tank Vent Tube & Sump Quick Drain (underside inboard)
+  const ventTube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.38, 10), metalMat);
+  ventTube.rotation.x = 0.28;
+  ventTube.position.set(-2.3, wingY - 0.32, 0.12);
+  root.add(tagPart(ventTube, 'fl-vent', clickables));
+  recordBase(explodeItems, ventTube, 0, -0.75, 0.15);
+  hotspots.push({ partId: 'fl-vent', pos: new THREE.Vector3(-2.3, wingY - 0.46, 0.15) });
+
+  const sumpDrain = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.02, 0.18, 10), metalMat);
+  sumpDrain.position.set(-1.25, wingY - 0.24, -0.15);
+  root.add(tagPart(sumpDrain, 'fl-sump-drain', clickables));
+  recordBase(explodeItems, sumpDrain, 0, -0.7, -0.2);
+  hotspots.push({ partId: 'fl-sump-drain', pos: new THREE.Vector3(-1.25, wingY - 0.35, -0.15) });
+
+  // Fowler / Slotted Wing Flap (inboard trailing edge, animated)
+  const flapGroup = new THREE.Group();
+  flapGroup.position.set(-1.6, wingY + 0.01, -0.95);
+  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.09, 0.56), controlMat);
+  flapMesh.position.set(0, 0, -0.26);
+  const flapStripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.095, 0.1), accentRedMat);
+  flapStripe.position.set(0, 0, -0.49);
+  flapGroup.add(flapMesh, flapStripe);
+  root.add(tagPart(flapGroup, 'wg-flap', clickables));
+  recordBase(explodeItems, flapGroup, -0.2, -0.25, -1.05);
+  hotspots.push({ partId: 'wg-flap', pos: new THREE.Vector3(-1.6, wingY + 0.18, -1.25) });
+
+  // Aileron (outboard trailing edge, animated)
+  const aileronGroup = new THREE.Group();
+  aileronGroup.position.set(1.85, wingY + 0.01, -0.95);
+  const aileronMesh = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.08, 0.48), controlMat);
+  aileronMesh.position.set(0, 0, -0.22);
+  const aileronStripe = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.085, 0.09), accentRedMat);
+  aileronStripe.position.set(0, 0, -0.42);
+  aileronGroup.add(aileronMesh, aileronStripe);
+  root.add(tagPart(aileronGroup, 'wg-aileron', clickables));
+  recordBase(explodeItems, aileronGroup, 0.35, 0.0, -1.05);
+  hotspots.push({ partId: 'wg-aileron', pos: new THREE.Vector3(1.85, wingY + 0.18, -1.2) });
+
+  // Wing Lift Strut (angled from underside mid-span down to lower fuselage attach point)
+  const strutCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.55, 0.32, 0.18),
+    new THREE.Vector3(-1.75, 1.08, 0.22),
+    new THREE.Vector3(0.05, wingY - 0.12, 0.26)
+  ]);
+  const strutMesh = new THREE.Mesh(new THREE.TubeGeometry(strutCurve, 16, 0.085, 12, false), strutMat);
+  root.add(tagPart(strutMesh, 'wg-strut', clickables));
+  recordBase(explodeItems, strutMesh, 0, -0.95, 0.2);
+  hotspots.push({ partId: 'wg-strut', pos: new THREE.Vector3(-1.75, 1.15, 0.3) });
+
+  // Heated Pitot Tube (underside leading edge)
+  const pitotGroup = new THREE.Group();
+  pitotGroup.position.set(0.55, wingY - 0.28, 0.65);
+  const pitotMast = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.12), metalMat);
+  const pitotBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.58, 12), metalMat);
+  pitotBoom.rotation.x = Math.PI / 2;
+  pitotBoom.position.set(0, -0.14, 0.2);
+  pitotGroup.add(pitotMast, pitotBoom);
+  root.add(tagPart(pitotGroup, 'lt-pitot', clickables));
+  recordBase(explodeItems, pitotGroup, 0, -0.8, 0.5);
+  hotspots.push({ partId: 'lt-pitot', pos: new THREE.Vector3(0.55, wingY - 0.45, 0.92) });
+
+  // Landing & Taxi Lights (leading edge recessed lamp bay)
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(-0.95, wingY + 0.04, 1.16);
+  [-0.14, 0.14].forEach((lx) => {
+    const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 16), lampMat);
+    bulb.rotation.x = Math.PI / 2;
+    bulb.position.x = lx;
+    lampGroup.add(bulb);
+  });
+  root.add(tagPart(lampGroup, 'lt-landing', clickables));
+  recordBase(explodeItems, lampGroup, 0, 0.05, 0.95);
+  hotspots.push({ partId: 'lt-landing', pos: new THREE.Vector3(-0.95, wingY + 0.18, 1.25) });
+
+  // Wingtip Cap + Nav (Red) & Strobe Lights (outboard tip)
+  const tipGroup = new THREE.Group();
+  tipGroup.position.set(3.82, wingY + 0.02, 0);
+  const tipCap = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 2.2), accentRedMat);
+  const navBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), navRedMat);
+  navBulb.position.set(0.16, 0.02, 0.6);
+  const strobeBulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), strobeMat);
+  strobeBulb.position.set(0.16, 0.02, 0.2);
+  tipGroup.add(tipCap, navBulb, strobeBulb);
+  root.add(tagPart(tipGroup, 'lt-nav-strobe', clickables));
+  recordBase(explodeItems, tipGroup, 1.05, 0, 0);
+  hotspots.push({ partId: 'lt-nav-strobe', pos: new THREE.Vector3(4.02, wingY + 0.22, 0.6) });
+
+  return {
+    root,
+    clickables,
+    hotspots,
+    defaultCamera: { pos: new THREE.Vector3(-4.2, 4.3, 7.6), target: new THREE.Vector3(0, wingY - 0.1, 0) },
+    update(dt, t, propSpinning) {
+      if (propSpinning) {
+        flapGroup.rotation.x = 0.22 + 0.14 * Math.sin(t * 0.9);
+        aileronGroup.rotation.x = 0.24 * Math.sin(t * 1.4);
+      }
+      const sPhase = t % 1.4;
+      strobeBulb.visible = sPhase < 0.06 || (sPhase > 0.14 && sPhase < 0.2);
+    },
+    setExplode(e) {
+      explodeItems.forEach(({ obj, base, offset }) => {
+        obj.position.copy(base).addScaledVector(offset, e);
+      });
+    }
+  };
+}
+
 /* ==================== 3. COCKPIT STANDALONE 3D MODEL ==================== */
 export function createCockpitModel() {
   const root = new THREE.Group();

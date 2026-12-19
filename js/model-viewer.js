@@ -609,14 +609,14 @@ window.Cessna3DViewer = (function () {
         const explodeItems = [];
         const hotspotMap = new Map();
 
-        // Custom clean explode offsets per named SolidWorks node
+        // Custom clean explode offsets per named SolidWorks node (wide separation for clear inspection)
         const explodeOffsetMap = {
-          'shock absorber 1': new THREE.Vector3(0, 0.9, 0),
-          'shock absorber 3': new THREE.Vector3(0, 0.45, 0),
-          'shock absorber 2': new THREE.Vector3(0, 0.1, 0),
-          'front wheel connection': new THREE.Vector3(0, -0.15, 0.35),
-          'rim': new THREE.Vector3(-0.75, -0.15, 0),
-          'wheel': new THREE.Vector3(0.75, -0.15, 0)
+          'shock absorber 1': new THREE.Vector3(0, 2.2, 0),
+          'shock absorber 3': new THREE.Vector3(0, 1.15, 0),
+          'shock absorber 2': new THREE.Vector3(0, 0.3, 0),
+          'front wheel connection': new THREE.Vector3(0, -0.5, 1.1),
+          'rim': new THREE.Vector3(-2.0, -0.45, 0),
+          'wheel': new THREE.Vector3(2.0, -0.45, 0)
         };
 
         raw.traverse((obj) => {
@@ -788,10 +788,10 @@ window.Cessna3DViewer = (function () {
                 hotspotMap.set(partId, { partId, pos: mCenter.clone() });
               }
 
-              // Prepare smooth radial exploded view offset
+              // Prepare wide radial exploded view offset so every engine part is clearly visible
               const dir = mCenter.clone().sub(normCenter);
               if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
-              dir.normalize().multiplyScalar(1.35);
+              dir.normalize().multiplyScalar(3.4);
               // Convert world offset to local parent space
               const parent = obj.parent;
               if (parent) {
@@ -873,17 +873,17 @@ window.Cessna3DViewer = (function () {
       node.position.set(b.x + dx * e, b.y + dy * e, b.z + dz * e);
     };
 
-    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 1.55);
-    applyOffset(modelNodes['wheel 1-3'], 0, -0.75, 0.7);
-    applyOffset(modelNodes['wheel 2-1'], 1.15, -0.75, -0.15);
-    applyOffset(modelNodes['wheel 2-2'], -1.15, -0.75, -0.15);
+    applyOffset(propSpinPivot || modelNodes['Propeller-1'], 0, 0, 3.4);
+    applyOffset(modelNodes['wheel 1-3'], 0, -1.6, 1.5);
+    applyOffset(modelNodes['wheel 2-1'], 2.6, -1.6, -0.35);
+    applyOffset(modelNodes['wheel 2-2'], -2.6, -1.6, -0.35);
 
     if (internalPartsGroup) {
       internalPartsGroup.visible = state.xrayMode || e > 0.05;
-      internalPartsGroup.position.set(0, e * 1.1, 0);
+      internalPartsGroup.position.set(0, e * 2.6, 0);
     }
     if (externalDetailsGroup) {
-      externalDetailsGroup.position.set(0, e * 0.25, 0);
+      externalDetailsGroup.position.set(0, e * 0.85, 0);
     }
   }
 

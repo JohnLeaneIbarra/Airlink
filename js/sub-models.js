@@ -262,7 +262,7 @@ export function createEngineModel() {
     },
     setExplode(e) {
       explodeItems.forEach(({ obj, base, offset }) => {
-        obj.position.copy(base).addScaledVector(offset, e);
+        obj.position.copy(base).addScaledVector(offset, e * 2.2);
       });
     }
   };
@@ -397,7 +397,7 @@ export function createLandingGearModel() {
     },
     setExplode(e) {
       explodeItems.forEach(({ obj, base, offset }) => {
-        obj.position.copy(base).addScaledVector(offset, e);
+        obj.position.copy(base).addScaledVector(offset, e * 2.2);
       });
     }
   };
@@ -555,7 +555,7 @@ export function createCockpitModel() {
     },
     setExplode(e) {
       explodeItems.forEach(({ obj, base, offset }) => {
-        obj.position.copy(base).addScaledVector(offset, e);
+        obj.position.copy(base).addScaledVector(offset, e * 2.2);
       });
     }
   };

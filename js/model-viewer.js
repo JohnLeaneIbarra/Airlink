@@ -248,7 +248,13 @@ window.Cessna3DViewer = (function () {
     camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 220);
     camera.position.set(-8.5, 4.2, 8.8);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      console.error('[Cessna3DViewer] WebGL initialization failed:', err);
+      showLoading(true, 'WebGL is unavailable on this browser or device. Use the Dashboard and Quiz tabs anytime.', 0);
+      throw err;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -261,6 +267,18 @@ window.Cessna3DViewer = (function () {
 
     renderer.domElement.className = 'w-full h-full block outline-none cursor-grab active:cursor-grabbing';
     renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      showLoading(true, '3D graphics context paused by your device. Refresh or wait a moment to restore.', 0);
+    }, false);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      showLoading(false);
+      markDirty(true);
+    }, false);
     els.stage.insertBefore(renderer.domElement, els.stage.firstChild);
 
     pmrem = new THREE.PMREMGenerator(renderer);
@@ -1735,6 +1753,7 @@ window.Cessna3DViewer = (function () {
         showLoading(false);
 
         if (state.activePartId) focusPart(state.activePartId);
+        if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
       },
       (xhr) => {
         if (xhr.total > 0) {
@@ -1747,6 +1766,7 @@ window.Cessna3DViewer = (function () {
       },
       (err) => {
         state.isLoading = false;
+        if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
         console.error('[Cessna3DViewer] Failed to load GLB:', err);
         showLoading(true, 'Could not load 3D model file. Try opening via a local server or attaching a .GLB.', 0);
       }

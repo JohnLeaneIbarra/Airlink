@@ -33,13 +33,28 @@
     lighting: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`
   };
 
+  function loadArray(key) {
+    const val = loadJSON(key, []);
+    return Array.isArray(val) ? val : [];
+  }
+
+  function loadPlainObject(key) {
+    const val = loadJSON(key, {});
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : {};
+  }
+
+  function loadNonNegInt(key) {
+    const val = Number(loadJSON(key, 0));
+    return Number.isFinite(val) && val >= 0 ? Math.floor(val) : 0;
+  }
+
   let state = {
     view: 'dashboard',
-    userName: loadJSON(STORAGE_KEYS.user, 'Student'),
-    masteredIds: new Set(loadJSON(STORAGE_KEYS.mastered, [])),
-    quizHistory: loadJSON(STORAGE_KEYS.quizHistory, []),
-    notes: loadJSON(STORAGE_KEYS.notes, {}),
-    found3dCount: loadJSON(STORAGE_KEYS.found3d, 0),
+    userName: String(loadJSON(STORAGE_KEYS.user, 'Student') || 'Student').slice(0, 64),
+    masteredIds: new Set(loadArray(STORAGE_KEYS.mastered).filter((x) => typeof x === 'string')),
+    quizHistory: loadArray(STORAGE_KEYS.quizHistory).filter((r) => r && typeof r === 'object'),
+    notes: loadPlainObject(STORAGE_KEYS.notes),
+    found3dCount: loadNonNegInt(STORAGE_KEYS.found3d),
     searchQuery: '',
     inspectorQuery: '',
     statusFilter: 'all',
@@ -111,27 +126,30 @@
     bindQuizControls();
 
     if (window.Cessna3DViewer) {
-      window.Cessna3DViewer.init({
-        onSelectPart: (partId) => selectExplorerPart(partId, false),
-        onChallengeAnswer: (partId) => handleChallengeAnswer(partId),
-        onModelChange: (mode) => {
-          const map = { whole: 'all', wing: 'airframe', engine: 'powerplant', gear: 'landing-gear', cockpit: 'airframe' };
-          const catFilter = map[mode] || 'all';
-          const filterEl = document.getElementById('inspector-category-filter');
-          if (filterEl) filterEl.value = catFilter;
-          const pop = document.getElementById('part-info-popover');
-          if (pop) pop.classList.add('hidden');
-          renderInspectorList(catFilter);
-          const names = {
-            whole: 'Cessna 172',
-            wing: 'Wing',
-            engine: 'Engine',
-            gear: 'Landing Gear',
-            cockpit: 'Cockpit'
-          };
-          showToast(`Switched to ${names[mode] || mode}`, 'info');
-        }
-      });
+      try {
+        window.Cessna3DViewer.init({
+          onSelectPart: (partId) => selectExplorerPart(partId, false),
+          onChallengeAnswer: (partId) => handleChallengeAnswer(partId),
+          onModelChange: (mode) => {
+            const map = { whole: 'all', wing: 'airframe', engine: 'powerplant', gear: 'landing-gear', cockpit: 'airframe' };
+            const catFilter = map[mode] || 'all';
+            const filterEl = document.getElementById('inspector-category-filter');
+            if (filterEl) filterEl.value = catFilter;
+            renderInspectorList(catFilter);
+            const names = {
+              whole: 'Cessna 172',
+              wing: 'Wing',
+              engine: 'Engine',
+              gear: 'Landing Gear',
+              cockpit: 'Cockpit'
+            };
+            showToast(`Switched to ${names[mode] || mode}`, 'info');
+          }
+        });
+      } catch (err) {
+        console.error('[App] 3D viewer initialization failed:', err);
+        showToast('3D viewer unavailable on this device. Study cards & Quiz still work normally.', 'info');
+      }
     }
 
     renderDashboard();
@@ -755,7 +773,7 @@
   }
 
   function startQuiz() {
-    const rawStudent = document.getElementById('quiz-student-id')?.value.trim();
+    const rawStudent = document.getElementById('quiz-student-id')?.value.trim().slice(0, 64);
     const student = rawStudent || (state.userName && state.userName !== 'Guest User' ? state.userName : 'Student');
     const mode = document.getElementById('quiz-mode')?.value || 'Practice';
     const catId = document.getElementById('quiz-category')?.value || 'all';
@@ -963,6 +981,13 @@
     });
   }
 
+  function csvSafeCell(value) {
+    let s = String(value ?? '');
+    // Neutralize Excel / Google Sheets formula injection
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
   function exportHistoryCSV() {
     if (!state.quizHistory.length) {
       showToast('No evaluation records to export yet. Complete a quiz session first.', 'info');
@@ -970,14 +995,14 @@
     }
     const header = ['Date', 'Student', 'Mode', 'Category', 'Score', 'Total', 'Percent', 'Duration'];
     const rows = state.quizHistory.map((r) => [
-      `"${r.date}"`,
-      `"${r.student.replace(/"/g, '""')}"`,
-      `"${r.mode}"`,
-      `"${r.category}"`,
-      r.score,
-      r.total,
-      r.percent,
-      r.duration
+      csvSafeCell(r.date),
+      csvSafeCell(r.student),
+      csvSafeCell(r.mode),
+      csvSafeCell(r.category),
+      csvSafeCell(r.score),
+      csvSafeCell(r.total),
+      csvSafeCell(r.percent),
+      csvSafeCell(r.duration)
     ]);
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

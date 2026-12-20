@@ -36,15 +36,6 @@ body {
   transform: translateZ(0);
 }
 
-@keyframes watermarkDrift {
-  from {
-    background-position: 0 0, 0 0, 0 0;
-  }
-  to {
-    background-position: 0 0, 0 0, 360px 360px;
-  }
-}
-
 /* Real hangar photo backdrop for the 3D Explorer viewport */
 .hangar-bg {
   background-color: #11181c;

@@ -87,3 +87,17 @@ Then open the printed `http://localhost:...` URL in a modern browser. (Internet 
 - **Data Storage:** Student mastery marks, study notes, and quiz logs are stored locally per browser in `localStorage` (no backend database). Students should click **Export Evaluation Log (CSV)** to submit scores for analysis.
 - **First-Load Tip:** `cessna172.glb` (43.61 MB) and `engine_ni_dave.glb` (59.95 MB) are large high-detail models. Open the site once on the presentation device beforehand so browsers cache them locally.
 - **3D Model Credit:** `"Cessna172"` by **KOG_THORNS** on Sketchfab (`assets/models/cessna172.glb`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (free for educational, public, and commercial use with attribution; unmodified GLB asset).
+
+---
+
+## References & Technical Sources
+
+Part definitions, ATA chapter groupings, and AMT inspection checks in `js/data.js` are summarized for educational study from the following standard aviation references *(not a substitute for approved manufacturer maintenance manuals)*:
+
+- **FAA-H-8083-30B (2023)** — *Aviation Maintenance Technician Handbook – General*, Federal Aviation Administration ([FAA Handbooks & Manuals](https://www.faa.gov/regulations_policies/handbooks_manuals/aviation))
+- **FAA-H-8083-31B (2023)** — *Aviation Maintenance Technician Handbook – Airframe* (Vol. 1 & 2), Federal Aviation Administration ([FAA Handbooks & Manuals](https://www.faa.gov/regulations_policies/handbooks_manuals/aviation))
+- **FAA-H-8083-32B (2023)** — *Aviation Maintenance Technician Handbook – Powerplant*, Federal Aviation Administration ([FAA Powerplant Handbook](https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/amt_powerplant_handbook))
+- **FAA-H-8083-25C (2023)** — *Pilot's Handbook of Aeronautical Knowledge*, Federal Aviation Administration ([FAA PHAK](https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/phak))
+- **ATA Specification 100 / iSpec 2200** — Chapter numbering scheme (`ATA 32` Landing Gear; `ATA 52/53/55/57` Airframe; `ATA 61/71/72/73/74` Powerplant)
+- **Cessna 172 Skyhawk (172R/172S) POH / Maintenance Manual** (Textron Aviation) — Aircraft-specific system overview (24V electrical system, integral wing fuel tanks, spring-steel main gear)
+- **3D Model — `Cessna172`:** by **KOG_THORNS** on Sketchfab, licensed under [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)

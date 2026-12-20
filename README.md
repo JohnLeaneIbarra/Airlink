@@ -21,8 +21,8 @@ Web-based learning and evaluation platform built for the study:
   - **5 separate 3D assemblies:**
     - **Cessna 172** (`cessna172.glb`) — full aircraft with spinning propeller & spinner, navigation/strobe/beacon/landing lights, detailed interior, clickable per-part highlighting, X-Ray cutaway mode, and world-space Exploded View.
     - **Wing** — interactive multi-part procedural airfoil with spars, ribs, fuel tank, flap, aileron, strut, pitot tube, and lights.
-    - **Engine** (`engine_ni_dave.glb`, lazy-loaded) — horizontally opposed 4-cylinder (H-O-4) engine with procedural firewall, oil cooler, 24V battery, air intake, and alternator belt.
-    - **Landing Gear** (`landing_gear_ni_dave.glb`, lazy-loaded) — tricycle gear with shimmy dampener, brake master cylinders, spring-steel main legs, discs, calipers, and hydraulic lines.
+    - **Engine** (`engine.glb`, lazy-loaded) — horizontally opposed 4-cylinder (H-O-4) engine with procedural firewall, oil cooler, 24V battery, air intake, and alternator belt.
+    - **Landing Gear** (`landing_gear.glb`, lazy-loaded) — tricycle gear with shimmy dampener, brake master cylinders, spring-steel main legs, discs, calipers, and hydraulic lines.
     - **Cockpit** — interactive flight deck with canvas-rendered instruments (ASI, Attitude Indicator, Altimeter), avionics stack, circuit breakers, fuel selector valve, yokes, levers, and seats.
   - **Controls & Modes:**
     - Camera presets (*Iso*, *Front*, *Top*, *Side*, *Cockpit*, *Engine*) adapted per model, unobstructed overhead `Top` view, and double-click to reset view.
@@ -58,8 +58,8 @@ Airlink/
     │   └── hangar-bg.jpg                # Website dark hangar background
     └── models/
         ├── cessna172.glb                # Main Cessna 172 (43.61 MB)
-        ├── engine_ni_dave.glb           # H-O-4 Engine (59.95 MB, lazy-loaded)
-        └── landing_gear_ni_dave.glb     # Landing Gear (2.94 MB, lazy-loaded)
+        ├── engine.glb                   # H-O-4 Engine (59.95 MB, lazy-loaded)
+        └── landing_gear.glb             # Landing Gear (2.94 MB, lazy-loaded)
 ```
 
 ---
@@ -85,7 +85,7 @@ Then open the printed `http://localhost:...` URL in a modern browser. (Internet 
 - **Vercel Deployment:** Connect the GitHub repository to Vercel with **Framework Preset:** `Other`, **Build Command:** *(empty)*, **Output Directory:** `.`. Pushes to `main` deploy automatically.
 - **GLB Caching (`vercel.json`):** Files under `/assets/models/*.glb` are cached with `Cache-Control: public, max-age=31536000, immutable`. If you ever replace a 3D model, **give the new file a new filename** (and update the path in `js/model-viewer.js`) so returning browsers download the updated model.
 - **Data Storage:** Student mastery marks, study notes, and quiz logs are stored locally per browser in `localStorage` (no backend database). Students should click **Export Evaluation Log (CSV)** to submit scores for analysis.
-- **First-Load Tip:** `cessna172.glb` (43.61 MB) and `engine_ni_dave.glb` (59.95 MB) are large high-detail models. Open the site once on the presentation device beforehand so browsers cache them locally.
+- **First-Load Tip:** `cessna172.glb` (43.61 MB) and `engine.glb` (59.95 MB) are large high-detail models. Open the site once on the presentation device beforehand so browsers cache them locally.
 - **3D Model Credit:** `"Cessna172"` by **KOG_THORNS** on Sketchfab (`assets/models/cessna172.glb`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (free for educational, public, and commercial use with attribution; unmodified GLB asset).
 
 ---

@@ -4,9 +4,9 @@ Thumbs.db
 *.log
 .vercel/
 # Ignore duplicate root GLB copies (app loads from ./assets/models/)
-/engine_ni_dave.glb
+/engine.glb
 /cessna_whole_body.glb
 /cessna172.glb
-/landing_gear_ni_dave.glb
+/landing_gear.glb
 /cock_ni_dave.glb
 /wing_ni_dave.glb

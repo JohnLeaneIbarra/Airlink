@@ -16,8 +16,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './sub-models.js';
 
 const DEFAULT_MODEL_URL = './assets/models/cessna172.glb';
-const ENGINE_MODEL_URL = './assets/models/engine_ni_dave.glb';
-const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear_ni_dave.glb';
+const ENGINE_MODEL_URL = './assets/models/engine.glb';
+const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear.glb';
 
 window.Cessna3DViewer = (function () {
   let state = {
@@ -1113,7 +1113,7 @@ window.Cessna3DViewer = (function () {
           }
         });
 
-        // Add missing Cessna 172 tricycle landing gear & hydraulic brake parts around landing_gear_ni_dave.glb
+        // Add missing Cessna 172 tricycle landing gear & hydraulic brake parts around landing_gear.glb
         const addMissingGearPart = (mesh, partId, worldPos, worldExplode) => {
           mesh.position.copy(worldPos);
           mesh.userData.partId = partId;
@@ -1265,7 +1265,7 @@ window.Cessna3DViewer = (function () {
       },
       (err) => {
         gearGlbLoading = false;
-        console.error('[Cessna3DViewer] Failed to load landing_gear_ni_dave.glb:', err);
+        console.error('[Cessna3DViewer] Failed to load landing_gear.glb:', err);
         showLoading(false);
         buildHotspots();
       }
@@ -1492,7 +1492,7 @@ window.Cessna3DViewer = (function () {
       },
       (err) => {
         engineGlbLoading = false;
-        console.error('[Cessna3DViewer] Failed to load engine_ni_dave.glb:', err);
+        console.error('[Cessna3DViewer] Failed to load engine.glb:', err);
         showLoading(false);
         buildHotspots();
       }

@@ -8,6 +8,7 @@ import {
   saveJSON
 } from './utils/storage.js';
 import Navbar from './components/Navbar.jsx';
+import WelcomeView from './components/WelcomeView.jsx';
 import DashboardView from './components/DashboardView.jsx';
 import CategoryModal from './components/CategoryModal.jsx';
 import ExplorerView from './components/ExplorerView.jsx';
@@ -28,7 +29,7 @@ export default function App() {
     []
   );
 
-  const [view, setView] = useState('dashboard');
+  const [view, setView] = useState('welcome');
   const [masteredIds, setMasteredIds] = useState(
     () => new Set(loadArray(STORAGE_KEYS.mastered).filter((x) => typeof x === 'string'))
   );
@@ -219,9 +220,24 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Navbar view={view} onNavigate={navigate} />
+      {view !== 'welcome' && <Navbar view={view} onNavigate={navigate} />}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      {view === 'welcome' && (
+        <WelcomeView
+          totalParts={allParts.length}
+          categoryCount={CESSNA_DATA.length}
+          onGetStarted={() => navigate('dashboard')}
+          onOpenExplorer={() => navigate('explorer')}
+        />
+      )}
+
+      <main
+        className={
+          view === 'welcome'
+            ? 'hidden'
+            : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10'
+        }
+      >
         {view === 'dashboard' && (
           <DashboardView
             categories={CESSNA_DATA}
@@ -296,11 +312,13 @@ export default function App() {
         ))}
       </div>
 
-      <footer className="mt-auto py-5 px-4 text-center text-xs text-white font-semibold drop-shadow-sm">
-        <p>
-          Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students
-        </p>
-      </footer>
+      {view !== 'welcome' && (
+        <footer className="mt-auto py-5 px-4 text-center text-xs text-white font-semibold drop-shadow-sm">
+          <p>
+            Development and Evaluation of a Web-Based Cessna 172 Parts Identification Learning Tool for AMT Students
+          </p>
+        </footer>
+      )}
     </div>
   );
 }

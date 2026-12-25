@@ -48,6 +48,16 @@ export default function DashboardView({
   return (
     <section id="view-dashboard" className="view-panel">
       {/* Header & Overall Mastery */}
+      <div className="mb-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('welcome')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-xs transition-colors"
+        >
+          <span aria-hidden="true">&larr;</span>
+          <span>Back to Front Page</span>
+        </button>
+      </div>
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
         <div>
           <p className="text-sky-200 text-xs font-bold uppercase tracking-widest leading-snug mb-1 drop-shadow-sm">

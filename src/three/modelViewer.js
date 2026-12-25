@@ -10,16 +10,20 @@
  */
 
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './sub-models.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './subModels.js';
+import { CESSNA_DATA } from '../data/cessnaData.js';
 
-const DEFAULT_MODEL_URL = './assets/models/cessna172.glb';
-const ENGINE_MODEL_URL = './assets/models/engine.glb';
-const LANDING_GEAR_MODEL_URL = './assets/models/landing_gear.glb';
+const DEFAULT_MODEL_URL = '/assets/models/cessna172.glb';
+const ENGINE_MODEL_URL = '/assets/models/engine.glb';
+const LANDING_GEAR_MODEL_URL = '/assets/models/landing_gear.glb';
 
-window.Cessna3DViewer = (function () {
+export function createCessna3DViewer() {
+  let isDestroyed = false;
+  let listenerController = null;
+  let resizeObserver = null;
   let state = {
     activeModel: 'whole', // 'whole' | 'engine' | 'gear' | 'cockpit'
     preset: 'iso',
@@ -146,7 +150,7 @@ window.Cessna3DViewer = (function () {
   }
 
   function scheduleFrame() {
-    if (isPaused || isPageHidden || rafId !== null) return;
+    if (isDestroyed || isPaused || isPageHidden || rafId !== null) return;
     rafId = requestAnimationFrame(animate);
   }
 
@@ -211,6 +215,10 @@ window.Cessna3DViewer = (function () {
 
     if (!els.stage) return;
 
+    isDestroyed = false;
+    listenerController = new AbortController();
+    const { signal } = listenerController;
+
     setupThree();
     // Build separate standalone 3D models for Wing, Engine, Landing Gear, and Cockpit
     subModels.wing = createWingModel();
@@ -231,7 +239,7 @@ window.Cessna3DViewer = (function () {
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-    });
+    }, { signal });
     loadModel(DEFAULT_MODEL_URL, 'Cessna 172');
     // Render one initial frame when ready; continuous loop resumes on entering 3D Explorer tab
     const explorerEl = document.getElementById('view-explorer');
@@ -491,9 +499,9 @@ window.Cessna3DViewer = (function () {
       }
     });
 
-    const ro = new ResizeObserver(() => handleResize());
-    ro.observe(els.stage);
-    window.addEventListener('resize', handleResize);
+    resizeObserver = new ResizeObserver(() => handleResize());
+    resizeObserver.observe(els.stage);
+    window.addEventListener('resize', handleResize, { signal: listenerController.signal });
   }
 
   /**
@@ -747,12 +755,13 @@ window.Cessna3DViewer = (function () {
   }
 
   function bindControls() {
+    const signal = listenerController ? listenerController.signal : undefined;
     document.querySelectorAll('#model-switcher .model-switch-btn').forEach((btn) => {
-      btn.addEventListener('click', () => setActiveModel(btn.dataset.model));
+      btn.addEventListener('click', () => setActiveModel(btn.dataset.model), { signal });
     });
 
     document.querySelectorAll('#camera-presets .preset-btn').forEach((btn) => {
-      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset), { signal });
     });
 
     if (els.toggleHotspots) {
@@ -763,13 +772,13 @@ window.Cessna3DViewer = (function () {
         setToggleStyle(els.toggleHotspots, state.hotspotsVisible, `Pins: ${state.hotspotsVisible ? 'ON' : 'OFF'}`);
         if (els.hotspotLayer) els.hotspotLayer.classList.toggle('hidden', !state.hotspotsVisible);
         if (state.hotspotsVisible) updateHotspotPositions(true);
-      });
+      }, { signal });
     }
 
     if (els.toggleAllPins) {
       els.toggleAllPins.addEventListener('click', () => {
         state.showAllPins = !state.showAllPins;
-        const totalParts = (window.CESSNA_DATA || []).reduce((sum, c) => sum + c.parts.length, 0) || 62;
+        const totalParts = (CESSNA_DATA || []).reduce((sum, c) => sum + c.parts.length, 0) || 62;
         setToggleStyle(els.toggleAllPins, state.showAllPins, state.showAllPins ? `All ${totalParts} Pins` : 'Key Pins');
         // Auto-show pins if user clicks Key/All Pins while Pins are hidden
         if (!state.hotspotsVisible) {
@@ -778,7 +787,7 @@ window.Cessna3DViewer = (function () {
           if (els.hotspotLayer) els.hotspotLayer.classList.remove('hidden');
         }
         buildHotspots();
-      });
+      }, { signal });
     }
 
     if (els.toggleGrid) {
@@ -794,7 +803,7 @@ window.Cessna3DViewer = (function () {
           els.stage.classList.toggle('hangar-bg', !state.gridVisible);
         }
         markDirty(false);
-      });
+      }, { signal });
     }
 
     if (els.toggleProp) {
@@ -804,13 +813,13 @@ window.Cessna3DViewer = (function () {
         setToggleStyle(els.toggleProp, state.propSpinning, `Prop: ${state.propSpinning ? 'ON' : 'OFF'}`);
         els.toggleProp.classList.toggle('prop-btn-spinning', state.propSpinning);
         markDirty(false);
-      });
+      }, { signal });
     }
 
     if (els.toggleXray) {
       els.toggleXray.addEventListener('click', () => {
         setXrayMode(!state.xrayMode);
-      });
+      }, { signal });
     }
 
     if (els.toggleLights) {
@@ -819,7 +828,7 @@ window.Cessna3DViewer = (function () {
         setToggleStyle(els.toggleLights, state.lightsOn, `Lights: ${state.lightsOn ? 'ON' : 'OFF'}`);
         updateLightsVisibility();
         markDirty(false);
-      });
+      }, { signal });
     }
 
     if (els.toggleAutoRotate) {
@@ -828,13 +837,13 @@ window.Cessna3DViewer = (function () {
         if (controls) controls.autoRotate = state.autoRotate;
         setToggleStyle(els.toggleAutoRotate, state.autoRotate, `Auto-Orbit: ${state.autoRotate ? 'ON' : 'OFF'}`);
         markDirty(false);
-      });
+      }, { signal });
     }
 
     if (els.explodeSlider) {
       els.explodeSlider.addEventListener('input', (e) => {
         setExplodeAmount(Number(e.target.value) / 100);
-      });
+      }, { signal });
     }
 
     if (els.resetCam) {
@@ -847,7 +856,7 @@ window.Cessna3DViewer = (function () {
         } else {
           applyPreset('iso');
         }
-      });
+      }, { signal });
     }
 
     if (els.fileInput) {
@@ -855,7 +864,7 @@ window.Cessna3DViewer = (function () {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         loadModel(URL.createObjectURL(file), file.name);
-      });
+      }, { signal });
     }
   }
 
@@ -1028,6 +1037,10 @@ window.Cessna3DViewer = (function () {
     loader.load(
       url,
       (gltf) => {
+        if (isDestroyed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
         if (subModels.gear && subModels.gear.root) {
           scene.remove(subModels.gear.root);
         }
@@ -1280,6 +1293,10 @@ window.Cessna3DViewer = (function () {
     loader.load(
       url,
       (gltf) => {
+        if (isDestroyed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
         // Hide procedural engine fallback & replace with real SolidWorks H-O-4 engine
         if (subModels.engine && subModels.engine.root) {
           scene.remove(subModels.engine.root);
@@ -1624,6 +1641,11 @@ window.Cessna3DViewer = (function () {
     loader.load(
       url,
       (gltf) => {
+        if (isDestroyed) {
+          disposeObjectTree(gltf.scene);
+          if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
+          return;
+        }
         if (modelRoot) {
           scene.remove(modelRoot);
           disposeObjectTree(modelRoot);
@@ -2194,7 +2216,7 @@ window.Cessna3DViewer = (function () {
       return;
     }
 
-    const categories = window.CESSNA_DATA || [];
+    const categories = CESSNA_DATA || [];
     const entries = [];
     categories.forEach((cat) => {
       if (state.selectedCategoryFilter !== 'all' && cat.id !== state.selectedCategoryFilter) return;
@@ -2563,7 +2585,7 @@ window.Cessna3DViewer = (function () {
   }
 
   function findPartById(partId) {
-    const categories = window.CESSNA_DATA || [];
+    const categories = CESSNA_DATA || [];
     for (const category of categories) {
       const part = category.parts.find((p) => p.id === partId);
       if (part) return { category, part };
@@ -2689,8 +2711,53 @@ window.Cessna3DViewer = (function () {
     }
   }
 
+  function destroy() {
+    isDestroyed = true;
+    isPaused = true;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (listenerController) {
+      listenerController.abort();
+      listenerController = null;
+    }
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+    clearHighlight();
+    if (controls) {
+      controls.dispose();
+      controls = null;
+    }
+    if (modelRoot) {
+      disposeObjectTree(modelRoot);
+      modelRoot = null;
+    }
+    Object.values(subModels).forEach((sm) => {
+      if (sm && sm.root) disposeObjectTree(sm.root);
+    });
+    subModels = {};
+    if (hangarGroup) {
+      disposeObjectTree(hangarGroup);
+      hangarGroup = null;
+    }
+    if (els.hotspotLayer) els.hotspotLayer.innerHTML = '';
+    if (renderer) {
+      renderer.dispose();
+      if (renderer.domElement && renderer.domElement.parentNode) {
+        renderer.domElement.parentNode.removeChild(renderer.domElement);
+      }
+      renderer = null;
+    }
+    scene = null;
+    camera = null;
+  }
+
   return {
     init,
+    destroy,
     setActiveModel,
     getActiveModel: () => state.activeModel,
     setPaused,
@@ -2703,4 +2770,4 @@ window.Cessna3DViewer = (function () {
     loadModel,
     refreshSize: handleResize
   };
-})();
+}

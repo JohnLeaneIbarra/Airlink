@@ -3,7 +3,7 @@
  * Organized into 3 core AMT categories: Airframe, Powerplant, and Landing Gear.
  */
 
-window.CESSNA_DATA = [
+export const CESSNA_DATA = [
   {
     "id": "airframe",
     "title": "Airframe",

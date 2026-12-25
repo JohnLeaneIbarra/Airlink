@@ -1,9 +1,13 @@
 node_modules/
+dist/
+dist-ssr/
 .DS_Store
 Thumbs.db
 *.log
+*.local
 .vercel/
-# Ignore duplicate root GLB copies (app loads from ./assets/models/)
+*.zip
+# Ignore duplicate root GLB copies (app loads from ./public/assets/models/)
 /engine.glb
 /cessna_whole_body.glb
 /cessna172.glb

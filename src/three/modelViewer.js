@@ -16,7 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './subModels.js';
 import { CESSNA_DATA } from '../data/cessnaData.js';
 
-const DEFAULT_MODEL_URL = '/assets/models/cessna172_airlink_v2.glb';
+const DEFAULT_MODEL_URL = '/assets/models/cessna172_airlink_v3.glb';
 const ENGINE_MODEL_URL = '/assets/models/engine.glb';
 const LANDING_GEAR_MODEL_URL = '/assets/models/landing_gear.glb';
 
@@ -1591,10 +1591,14 @@ export function createCessna3DViewer() {
       'Cessna_Exterior_Body_MAT_0024': 'pr-spinner',
       'Cessna_Exterior_Body_MAT_0025': 'lt-nav-strobe',
       'Cessna_Exterior_Body_MAT_0026': 'lt-nav-strobe',
-      // Original procedural Airlink Cessna 172 model (cessna172_airlink_v2.glb)
+      // Original procedural Airlink Cessna 172 model (cessna172_airlink_v3.glb)
       'Fuselage_Body': 'af-cabin-frame',
       'Cabin_Windows_Glass': 'cb-windshield',
       'Window_Gaskets': 'cb-windshield',
+      'Baggage_Door': 'af-baggage-door',
+      'Fuel_Vent_Tube': 'fl-vent',
+      'Fuel_Sump_Drains': 'fl-sump-drain',
+      'Stall_Warning_Vane': 'wg-leading-edge',
       'Cowling_Lower': 'pp-cowling',
       'Cowling_Upper_Removable': 'pp-cowling',
       'Firewall_Assembly': 'af-firewall',
@@ -1839,6 +1843,10 @@ export function createCessna3DViewer() {
             [modelNodes['Cockpit_Interior'], 0, 0.45, 0],
             [modelNodes['Wing_Center'], 0, 1.25, 0],
             [modelNodes['Wing_Main_L'], 2.2, 0.9, 0],
+            [modelNodes['Fuel_Vent_Tube'], 2.2, 0.72, 0],
+            [modelNodes['Fuel_Sump_Drains'], 0, 0.65, 0],
+            [modelNodes['Stall_Warning_Vane'], 2.2, 0.9, 0.35],
+            [modelNodes['Baggage_Door'], 1.15, 0.05, -0.35],
             [modelNodes['Wing_Main_R'], -2.2, 0.9, 0],
             [modelNodes['Wing_Flap_L'], 1.4, 0.55, -1.2],
             [modelNodes['Wing_Flap_R'], -1.4, 0.55, -1.2],
@@ -1924,7 +1932,7 @@ export function createCessna3DViewer() {
         if (els.hudModel) els.hudModel.textContent = displayName.toUpperCase();
         if (els.fileStatus) {
           els.fileStatus.textContent = isAirlinkGlb
-            ? 'Optimized Airlink 3D model (1.75 MB) active'
+            ? 'Optimized Airlink 3D model (1.78 MB) active'
             : '3D model + 18 procedural detail parts active';
           els.fileStatus.classList.remove('hidden');
         }
@@ -2784,10 +2792,10 @@ export function createCessna3DViewer() {
       if (propRpm > 0) {
         // Slow smooth 12 RPM showcase spin (1 rev / 5s) on Airlink GLB; synced ring gear & 2x alternator rotor
         const speed = isAirlinkGlb ? (1.26 * propRpm) : (0.9 + 5.6 * propRpm * propRpm);
-        propSpinPivot.rotation.z += dt * speed;
+        propSpinPivot.rotation.z += isAirlinkGlb ? (-dt * speed) : (dt * speed);
         if (isAirlinkGlb) {
-          if (engineRingGearNode) engineRingGearNode.rotation.z += dt * speed;
-          if (engineAltRotorNode) engineAltRotorNode.rotation.z += dt * (speed * 2.0);
+          if (engineRingGearNode) engineRingGearNode.rotation.z -= dt * speed;
+          if (engineAltRotorNode) engineAltRotorNode.rotation.z -= dt * (speed * 2.0);
         }
         movedGeometry = true;
         frameDirty = true;

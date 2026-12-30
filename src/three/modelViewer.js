@@ -16,7 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './subModels.js';
 import { CESSNA_DATA } from '../data/cessnaData.js';
 
-const DEFAULT_MODEL_URL = '/assets/models/cessna172_airlink.glb';
+const DEFAULT_MODEL_URL = '/assets/models/cessna172_airlink_v2.glb';
 const ENGINE_MODEL_URL = '/assets/models/engine.glb';
 const LANDING_GEAR_MODEL_URL = '/assets/models/landing_gear.glb';
 
@@ -1591,7 +1591,7 @@ export function createCessna3DViewer() {
       'Cessna_Exterior_Body_MAT_0024': 'pr-spinner',
       'Cessna_Exterior_Body_MAT_0025': 'lt-nav-strobe',
       'Cessna_Exterior_Body_MAT_0026': 'lt-nav-strobe',
-      // Original procedural Airlink Cessna 172 model (cessna172_airlink.glb)
+      // Original procedural Airlink Cessna 172 model (cessna172_airlink_v2.glb)
       'Fuselage_Body': 'af-cabin-frame',
       'Cabin_Windows_Glass': 'cb-windshield',
       'Window_Gaskets': 'cb-windshield',
@@ -1924,7 +1924,7 @@ export function createCessna3DViewer() {
         if (els.hudModel) els.hudModel.textContent = displayName.toUpperCase();
         if (els.fileStatus) {
           els.fileStatus.textContent = isAirlinkGlb
-            ? 'Optimized Airlink 3D model (1.69 MB) active'
+            ? 'Optimized Airlink 3D model (1.75 MB) active'
             : '3D model + 18 procedural detail parts active';
           els.fileStatus.classList.remove('hidden');
         }

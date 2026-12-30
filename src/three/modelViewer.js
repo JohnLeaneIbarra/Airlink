@@ -16,7 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createEngineModel, createLandingGearModel, createCockpitModel, createWingModel } from './subModels.js';
 import { CESSNA_DATA } from '../data/cessnaData.js';
 
-const DEFAULT_MODEL_URL = '/assets/models/cessna172.glb';
+const DEFAULT_MODEL_URL = '/assets/models/cessna172_airlink.glb';
 const ENGINE_MODEL_URL = '/assets/models/engine.glb';
 const LANDING_GEAR_MODEL_URL = '/assets/models/landing_gear.glb';
 
@@ -81,6 +81,12 @@ export function createCessna3DViewer() {
   let engineCrankshaft = null;
   let engineCamshaft = null;
   let enginePistons = []; // Array<{ mesh, side, phase }>
+  let isAirlinkGlb = false;
+  let airlinkXrayNodes = [];
+  let airlinkLights = []; // Array<{ mat, baseIntensity }>
+  let engineRingGearNode = null;
+  let engineAltRotorNode = null;
+  const airlinkXrayClones = new Map(); // origMat -> clonedXrayMat
 
   // Original positions for Exploded View
   const basePositions = new Map();
@@ -873,7 +879,33 @@ export function createCessna3DViewer() {
     setToggleStyle(els.toggleXray, state.xrayMode, `X-Ray: ${state.xrayMode ? 'ON' : 'OFF'}`);
 
     // Make outer airframe translucent so internal engine, battery, fuel tanks, and interior pop
-    const xrayTarget = modelNodes['cessna 172-1'] || modelNodes['Cessna_Exterior'];
+    if (isAirlinkGlb && airlinkXrayNodes.length > 0) {
+      airlinkXrayNodes.forEach((node) => {
+        node.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          if (!bodyOriginalMaterials.has(obj)) {
+            bodyOriginalMaterials.set(obj, obj.material);
+          }
+          if (state.xrayMode) {
+            const orig = bodyOriginalMaterials.get(obj);
+            const swap = (m) => {
+              if (!airlinkXrayClones.has(m)) {
+                const c = m.clone();
+                c.transparent = true;
+                c.opacity = 0.22;
+                c.depthWrite = false;
+                airlinkXrayClones.set(m, c);
+              }
+              return airlinkXrayClones.get(m);
+            };
+            obj.material = Array.isArray(orig) ? orig.map(swap) : swap(orig);
+          } else {
+            obj.material = bodyOriginalMaterials.get(obj);
+          }
+        });
+      });
+    }
+    const xrayTarget = !isAirlinkGlb ? (modelNodes['cessna 172-1'] || modelNodes['Cessna_Exterior']) : null;
     if (xrayTarget) {
       xrayTarget.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
@@ -1558,9 +1590,46 @@ export function createCessna3DViewer() {
       'Cessna_Exterior_Body_MAT_0023': 'lg-wheels-tires',
       'Cessna_Exterior_Body_MAT_0024': 'pr-spinner',
       'Cessna_Exterior_Body_MAT_0025': 'lt-nav-strobe',
-      'Cessna_Exterior_Body_MAT_0026': 'lt-nav-strobe'
+      'Cessna_Exterior_Body_MAT_0026': 'lt-nav-strobe',
+      // Original procedural Airlink Cessna 172 model (cessna172_airlink.glb)
+      'Fuselage_Body': 'af-cabin-frame',
+      'Cabin_Windows_Glass': 'cb-windshield',
+      'Window_Gaskets': 'cb-windshield',
+      'Cowling_Lower': 'pp-cowling',
+      'Cowling_Upper_Removable': 'pp-cowling',
+      'Firewall_Assembly': 'af-firewall',
+      'Engine_HO4_Assembly': 'pp-cylinders',
+      'Engine_Starter_RingGear_Rotor': 'pr-hub',
+      'Engine_Alternator_CoolingRotor': 'el-alternator',
+      'Propeller_Assembly': 'pr-blades',
+      'Propeller_Spin_Pivot': 'pr-blades',
+      'Wing_Center': 'wg-leading-edge',
+      'Wing_Main_L': 'wg-leading-edge',
+      'Wing_Main_R': 'wg-leading-edge',
+      'Wing_Flap_L': 'wg-flap',
+      'Wing_Flap_R': 'wg-flap',
+      'Wing_Aileron_L': 'wg-aileron',
+      'Wing_Aileron_R': 'wg-aileron',
+      'Wing_Strut_L': 'wg-strut',
+      'Wing_Strut_R': 'wg-strut',
+      'Tail_Vertical_Stabilizer': 'em-vstab',
+      'Tail_Rudder': 'em-rudder',
+      'Tail_HStab_L': 'em-hstab',
+      'Tail_HStab_R': 'em-hstab',
+      'Tail_Elevator_L': 'em-elevator',
+      'Tail_Elevator_R': 'em-elevator',
+      'Airframe_Lights': 'lt-nav-strobe',
+      'Gear_Main_Leg_L': 'lg-main-spring',
+      'Gear_Main_Leg_R': 'lg-main-spring',
+      'Gear_Main_Wheel_L': 'lg-wheels-tires',
+      'Gear_Main_Wheel_R': 'lg-wheels-tires',
+      'Gear_Nose_Strut': 'lg-nose-strut',
+      'Gear_Nose_Wheel': 'lg-wheels-tires',
+      'Cockpit_Interior': 'in-attitude'
     };
     if (exact[cleanName]) return exact[cleanName];
+    const baseName = name.replace(/_\d+$/, '');
+    if (exact[baseName]) return exact[baseName];
     // Match child mesh nodes like Cessna_Exterior_Body_MAT_0001_Body_MAT_0 (longest key first)
     const keys = Object.keys(exact).sort((a, b) => b.length - a.length);
     for (let i = 0; i < keys.length; i++) {
@@ -1628,6 +1697,11 @@ export function createCessna3DViewer() {
     [navRedMesh, navGreenMesh, strobeLeftMesh, strobeRightMesh, tailBeaconMesh, ...landingLightMeshes].forEach((m) => {
       if (m) m.visible = on;
     });
+    if (airlinkLights.length > 0) {
+      airlinkLights.forEach(({ mat, baseIntensity }) => {
+        if (mat) mat.emissiveIntensity = on ? baseIntensity : 0.05;
+      });
+    }
     if (tailBeaconLight) tailBeaconLight.intensity = on ? 1.8 : 0;
     if (landingSpotLight) landingSpotLight.intensity = on ? 2.5 : 0;
   }
@@ -1660,6 +1734,15 @@ export function createCessna3DViewer() {
         landingLightMeshes = [];
         propellerNode = null;
         propSpinPivot = null;
+        isAirlinkGlb = false;
+        airlinkXrayNodes = [];
+        airlinkLights = [];
+        engineRingGearNode = null;
+        engineAltRotorNode = null;
+        airlinkXrayClones.forEach((cm) => cm.dispose());
+        airlinkXrayClones.clear();
+        externalDetailsGroup = null;
+        internalPartsGroup = null;
         propRpm = state.propSpinning ? 0.25 : 0;
 
         const raw = gltf.scene;
@@ -1688,7 +1771,7 @@ export function createCessna3DViewer() {
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               mats.forEach((m) => { m.envMapIntensity = 1.15; });
             }
-            const pid = mapCessna172NodeToPartId(obj.name);
+            const pid = mapCessna172NodeToPartId(obj.name) || (obj.parent ? mapCessna172NodeToPartId(obj.parent.name) : null);
             if (pid) obj.userData.partId = pid;
           }
         });
@@ -1700,20 +1783,89 @@ export function createCessna3DViewer() {
         modelBounds = new THREE.Box3().setFromObject(modelRoot);
         modelBounds.getSize(modelSize);
 
-        // Propeller spin pivot (supports sanitized GLTFLoader names for cessna172.glb + legacy cessna_whole_body.glb)
-        const c172Blades = findModelNode('Cessna_Exterior_Body_MAT_0.001');
-        const c172Spinner = findModelNode('Cessna_Exterior_Body_MAT_0.024');
-        if (c172Blades) {
-          setupPropellerSpin(c172Blades, c172Spinner ? [c172Spinner] : []);
-          console.info('[Cessna3DViewer] Propeller pivot ready:', c172Blades.name, c172Spinner ? c172Spinner.name : '(no spinner)');
-        } else if (modelNodes['Propeller-1']) {
-          setupPropellerSpin(modelNodes['Propeller-1']);
+        isAirlinkGlb = Boolean(modelNodes['Engine_HO4_Assembly'] && modelNodes['Propeller_Spin_Pivot']);
+
+        // Propeller spin pivot (supports Airlink procedural GLB, cessna172.glb, and legacy cessna_whole_body.glb)
+        if (isAirlinkGlb) {
+          propSpinPivot = modelNodes['Propeller_Spin_Pivot'];
+          propellerNode = modelNodes['Propeller_Assembly'] || propSpinPivot;
+          engineRingGearNode = modelNodes['Engine_Starter_RingGear_Rotor'] || null;
+          engineAltRotorNode = modelNodes['Engine_Alternator_CoolingRotor'] || null;
+          const lightNode = modelNodes['Airframe_Lights'];
+          if (lightNode) {
+            const seen = new Set();
+            lightNode.traverse((o) => {
+              if (!o.isMesh || !o.material) return;
+              const ms = Array.isArray(o.material) ? o.material : [o.material];
+              ms.forEach((m) => {
+                if (!seen.has(m)) {
+                  seen.add(m);
+                  airlinkLights.push({ mat: m, baseIntensity: m.emissiveIntensity || 1.0 });
+                }
+              });
+            });
+          }
+          airlinkXrayNodes = [
+            'Fuselage_Body', 'Cowling_Lower', 'Cowling_Upper_Removable',
+            'Wing_Center', 'Wing_Main_L', 'Wing_Main_R',
+            'Tail_Vertical_Stabilizer', 'Tail_HStab_L', 'Tail_HStab_R', 'Window_Gaskets'
+          ].map((k) => modelNodes[k]).filter(Boolean);
+          console.info('[Cessna3DViewer] Airlink optimized Cessna 172 ready (prop + ring gear + alternator rotor wired).');
         } else {
-          console.warn('[Cessna3DViewer] Propeller node not found:', Object.keys(modelNodes).filter((k) => k.includes('001') || k.toLowerCase().includes('prop')));
+          const c172Blades = findModelNode('Cessna_Exterior_Body_MAT_0.001');
+          const c172Spinner = findModelNode('Cessna_Exterior_Body_MAT_0.024');
+          if (c172Blades) {
+            setupPropellerSpin(c172Blades, c172Spinner ? [c172Spinner] : []);
+            console.info('[Cessna3DViewer] Propeller pivot ready:', c172Blades.name, c172Spinner ? c172Spinner.name : '(no spinner)');
+          } else if (modelNodes['Propeller-1']) {
+            setupPropellerSpin(modelNodes['Propeller-1']);
+          } else {
+            console.warn('[Cessna3DViewer] Propeller node not found:', Object.keys(modelNodes).filter((k) => k.includes('001') || k.toLowerCase().includes('prop')));
+          }
         }
 
-        // Save world-space Exploded View offsets for cessna172.glb sub-assemblies
-        if (modelNodes['Cessna_Exterior']) {
+        // Save world-space Exploded View offsets
+        if (isAirlinkGlb) {
+          const airlinkExplode = [
+            [propSpinPivot, 0, 0, 2.9],
+            [engineRingGearNode, 0, 0, 2.15],
+            [engineAltRotorNode, 0, -0.25, 2.05],
+            [modelNodes['Cowling_Upper_Removable'], 0, 1.45, 1.15],
+            [modelNodes['Cowling_Lower'], 0, -0.95, 1.15],
+            [modelNodes['Engine_HO4_Assembly'], 0, 0.05, 1.35],
+            [modelNodes['Firewall_Assembly'], 0, 0, 0.65],
+            [modelNodes['Cabin_Windows_Glass'], 0, 1.15, 0.25],
+            [modelNodes['Window_Gaskets'], 0, 1.15, 0.25],
+            [modelNodes['Cockpit_Interior'], 0, 0.45, 0],
+            [modelNodes['Wing_Center'], 0, 1.25, 0],
+            [modelNodes['Wing_Main_L'], 2.2, 0.9, 0],
+            [modelNodes['Wing_Main_R'], -2.2, 0.9, 0],
+            [modelNodes['Wing_Flap_L'], 1.4, 0.55, -1.2],
+            [modelNodes['Wing_Flap_R'], -1.4, 0.55, -1.2],
+            [modelNodes['Wing_Aileron_L'], 2.7, 0.7, -1.2],
+            [modelNodes['Wing_Aileron_R'], -2.7, 0.7, -1.2],
+            [modelNodes['Wing_Strut_L'], 1.65, -0.5, 0.1],
+            [modelNodes['Wing_Strut_R'], -1.65, -0.5, 0.1],
+            [modelNodes['Tail_Vertical_Stabilizer'], 0, 1.35, -2.0],
+            [modelNodes['Tail_Rudder'], 0, 1.35, -2.9],
+            [modelNodes['Tail_HStab_L'], 1.25, 0.15, -2.0],
+            [modelNodes['Tail_HStab_R'], -1.25, 0.15, -2.0],
+            [modelNodes['Tail_Elevator_L'], 1.25, 0.15, -2.85],
+            [modelNodes['Tail_Elevator_R'], -1.25, 0.15, -2.85],
+            [modelNodes['Airframe_Lights'], 0, 0.8, 0],
+            [modelNodes['Gear_Nose_Strut'], 0, -0.85, 0.75],
+            [modelNodes['Gear_Nose_Wheel'], 0, -1.65, 1.05],
+            [modelNodes['Gear_Main_Leg_L'], 0.8, -0.85, -0.1],
+            [modelNodes['Gear_Main_Leg_R'], -0.8, -0.85, -0.1],
+            [modelNodes['Gear_Main_Wheel_L'], 1.45, -1.65, -0.15],
+            [modelNodes['Gear_Main_Wheel_R'], -1.45, -1.65, -0.15]
+          ];
+          airlinkExplode.forEach(([node, dx, dy, dz]) => {
+            if (!node) return;
+            const offset = computeLocalOffset(node, new THREE.Vector3(dx, dy, dz));
+            wholeExplodeItems.push({ node, base: node.position.clone(), offset });
+          });
+        } else if (modelNodes['Cessna_Exterior']) {
           const explodeMap = [
             [propSpinPivot, 0, 0, 2.8],
             [findModelNode('Cessna_Exterior_Glass_MAT_0'), 0, 1.35, 0.45],
@@ -1758,15 +1910,22 @@ export function createCessna3DViewer() {
           }
         }
 
-        // Add missing realistic external & internal procedural Cessna 172 parts
-        buildProceduralMissingParts();
+        // Only spawn procedural fallback parts for legacy GLBs (Airlink GLB already includes engine, lights, pitot & exhaust!)
+        if (!isAirlinkGlb) {
+          buildProceduralMissingParts();
+        } else {
+          updateLightsVisibility();
+          if (state.xrayMode) setXrayMode(true);
+        }
 
         state.modelLoaded = true;
         state.isLoading = false;
 
         if (els.hudModel) els.hudModel.textContent = displayName.toUpperCase();
         if (els.fileStatus) {
-          els.fileStatus.textContent = `3D model + 18 procedural detail parts active`;
+          els.fileStatus.textContent = isAirlinkGlb
+            ? 'Optimized Airlink 3D model (1.69 MB) active'
+            : '3D model + 18 procedural detail parts active';
           els.fileStatus.classList.remove('hidden');
         }
 
@@ -2623,9 +2782,13 @@ export function createCessna3DViewer() {
       if (!state.propSpinning && propRpm < 0.002) propRpm = 0;
 
       if (propRpm > 0) {
-        // Keep the smooth ~1 rev/sec speed with crisp unobstructed 3D blades & spinner
-        const speed = 0.9 + 5.6 * propRpm * propRpm;
+        // Slow smooth 12 RPM showcase spin (1 rev / 5s) on Airlink GLB; synced ring gear & 2x alternator rotor
+        const speed = isAirlinkGlb ? (1.26 * propRpm) : (0.9 + 5.6 * propRpm * propRpm);
         propSpinPivot.rotation.z += dt * speed;
+        if (isAirlinkGlb) {
+          if (engineRingGearNode) engineRingGearNode.rotation.z += dt * speed;
+          if (engineAltRotorNode) engineAltRotorNode.rotation.z += dt * (speed * 2.0);
+        }
         movedGeometry = true;
         frameDirty = true;
       }
@@ -2727,6 +2890,8 @@ export function createCessna3DViewer() {
       resizeObserver = null;
     }
     clearHighlight();
+    airlinkXrayClones.forEach((cm) => cm.dispose());
+    airlinkXrayClones.clear();
     if (controls) {
       controls.dispose();
       controls = null;

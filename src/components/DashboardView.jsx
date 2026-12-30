@@ -130,7 +130,7 @@ export default function DashboardView({
               <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                 Orbit, zoom, and inspect your{' '}
                 <code className="px-1.5 py-0.5 rounded bg-slate-100 text-amt-800 text-xs font-mono">
-                  cessna172.glb
+                  cessna172_airlink.glb
                 </code>{' '}
                 model in real time with PBR lighting, camera presets, and clickable AMT part hotspots.
               </p>

@@ -14,3 +14,8 @@ Thumbs.db
 /landing_gear.glb
 /cock_ni_dave.glb
 /wing_ni_dave.glb
+
+# Ignore local Blender source & root duplicate GLB
+/cessna172_airlink.glb
+*.blend
+*.blend1

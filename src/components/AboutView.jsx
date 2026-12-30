@@ -98,17 +98,8 @@ export default function AboutView() {
           </div>
 
           <div className="mt-5 pt-4 border-t border-slate-200 text-xs text-slate-500">
-            <strong className="text-slate-700">3D Model Credit:</strong> &ldquo;Cessna172&rdquo; by{' '}
-            <strong className="text-slate-700">KOG_THORNS</strong> on Sketchfab, licensed under{' '}
-            <a
-              href="https://creativecommons.org/licenses/by/4.0/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-amt-700 font-semibold"
-            >
-              CC BY 4.0
-            </a>
-            . Built with React, Vite, Tailwind CSS, and Three.js.
+            <strong className="text-slate-700">3D Model Attribution:</strong> The main Cessna 172 aircraft model (
+            <code className="font-mono text-[11px]">cessna172_airlink.glb</code>) is an original procedural 3D asset created in Blender for Airlink &mdash; no third-party 3D mesh or corporate logo trademarks included. Aircraft and manufacturer names (Cessna 172 Skyhawk, Lycoming, ATA, FAA) are used nominatively for educational identification only. Built with React, Vite, Tailwind CSS, and Three.js.
           </div>
         </div>
       </div>
